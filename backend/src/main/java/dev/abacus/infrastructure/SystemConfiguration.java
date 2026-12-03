@@ -3,6 +3,7 @@ package dev.abacus.infrastructure;
 import dev.abacus.application.IdGenerator;
 import dev.abacus.domain.AccountId;
 import dev.abacus.domain.TransactionId;
+import dev.abacus.domain.UserId;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.util.UUID;
@@ -36,6 +37,11 @@ class SystemConfiguration {
             @Override
             public TransactionId newTransactionId() {
                 return new TransactionId(UUID.randomUUID());
+            }
+
+            @Override
+            public UserId newUserId() {
+                return new UserId(UUID.randomUUID());
             }
         };
     }
