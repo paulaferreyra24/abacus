@@ -174,6 +174,7 @@ class LedgerTest {
             new SameAccountException(),
             new LimitExceededException("Top-up", ars("1.00"), ars("2.00")),
             new InvalidDescriptionException("x"),
+            new InvalidAliasException("x"),
         };
 
         for (var e : all) {
@@ -184,6 +185,7 @@ class LedgerTest {
                 case SameAccountException _ -> "same-account";
                 case LimitExceededException _ -> "limit-exceeded";
                 case InvalidDescriptionException _ -> "invalid-description";
+                case InvalidAliasException _ -> "invalid-alias";
             };
             assertThat(e.code()).isEqualTo(expected);
         }
