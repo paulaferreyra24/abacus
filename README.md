@@ -4,9 +4,7 @@ A digital wallet built on a double-entry ledger. Users top up money, send it to 
 people by alias and see every movement — and the system guarantees that money is never
 created or lost along the way.
 
-> **Status:** M2 done — the ledger runs on PostgreSQL behind a REST API: wallets, top-ups, transfers by alias, idempotency keys and history. Next: accounts and security (M3).
->
-> The API has no authentication until M3: do not expose it publicly yet. See the [roadmap](docs/roadmap.md).
+> **Status:** M3 done — sign-up and sign-in with tokens, wallets owned by their users, aliases, and the ledger on PostgreSQL behind a REST API. Next: refunds, reconciliation and statements (M4). See the [roadmap](docs/roadmap.md).
 
 ## What it guarantees
 
@@ -27,6 +25,10 @@ created or lost along the way.
 - **History is never edited.** PostgreSQL triggers reject any UPDATE, DELETE or TRUNCATE on
   the ledger, and a deferred trigger rejects any transaction whose entries do not sum to zero.
   Corrections will be refunds (M4).
+- **Only the owner moves the money.** Every money endpoint needs a signed token; another
+  user's wallet answers 404, as if it did not exist. Passwords are Argon2id hashes, sign-in
+  does not reveal which emails exist, and 5 failures in 15 minutes lock the email
+  ([ADR-0006](docs/adr/0006-authentication.md)).
 
 ## Architecture
 
@@ -48,13 +50,17 @@ cd backend
 Then open http://localhost:8080/swagger-ui.html, or:
 
 ```bash
-curl -X POST localhost:8080/api/wallets                       # → id and alias
-curl -X POST localhost:8080/api/wallets/<id>/top-ups \
+curl -X POST localhost:8080/api/auth/sign-up -H 'Content-Type: application/json' \
+  -d '{"name":"Ana Gomez","email":"ana@example.com","password":"correct horse battery"}'
+# → accessToken, and the wallet's id and alias
+TOKEN=<accessToken>; WALLET=<wallet id>
+curl -X POST localhost:8080/api/wallets/$WALLET/top-ups -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -H 'Idempotency-Key: 1' -d '{"amount":"1000.00"}'
-curl -X POST localhost:8080/api/wallets/<id>/transfers \
+curl localhost:8080/api/recipients/<other alias> -H "Authorization: Bearer $TOKEN"   # → owner's name
+curl -X POST localhost:8080/api/wallets/$WALLET/transfers -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -H 'Idempotency-Key: 2' \
   -d '{"to":"<other alias>","amount":"250.50","description":"Pizza"}'
-curl localhost:8080/api/wallets/<id>/movements
+curl localhost:8080/api/wallets/$WALLET/movements -H "Authorization: Bearer $TOKEN"
 ```
 
 To run against a persistent database instead:
@@ -63,6 +69,9 @@ To run against a persistent database instead:
 docker compose up -d db       # PostgreSQL on :5434
 cd backend && ./mvnw spring-boot:run
 ```
+
+Outside development, set `ABACUS_JWT_SECRET` to a random value of at least 32 bytes; the
+built-in default is for local runs only and the app logs a warning while it is in use.
 
 ## Docs
 

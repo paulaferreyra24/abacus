@@ -82,7 +82,24 @@ transaction fails instead of corrupting the books.
 
 ## API
 
-REST under `/api/wallets`, documented with OpenAPI at `/swagger-ui.html`. Amounts are strings
+REST under `/api`, documented with OpenAPI at `/swagger-ui.html`. Amounts are strings
 with two decimals. Refusals are RFC 9457 problem details with a stable `code`
 (`insufficient-funds`, `idempotency-key-reused`, …); the mapping from refusal to HTTP status
 is an exhaustive `switch` over sealed types, so a new refusal does not compile until it has one.
+
+## Security
+
+Details and alternatives in [ADR-0006](adr/0006-authentication.md).
+
+- **Tokens.** Sign-up and sign-in return a signed JWT (HS256, one hour) whose subject is the
+  user and whose `wallet` claim is their wallet. The API keeps no session; every request is
+  checked by Spring Security's resource server, and a missing or invalid token gets a 401
+  problem with `WWW-Authenticate: Bearer`.
+- **Ownership lives in `application`.** Each use case receives a `Caller` built from the token
+  and checks it owns the wallet before doing anything. Another user's wallet answers exactly
+  like a wallet that does not exist (404), so ids cannot be probed.
+- **Passwords** are Argon2id hashes. Sign-in compares against a dummy hash when the email is
+  unknown, so the answer and its timing do not reveal which emails have accounts.
+- **Throttling is a domain rule.** `SignInThrottle` decides from the recent failures and `now`
+  whether an email is locked; attempts are stored in PostgreSQL in a transaction that does not
+  roll back on a wrong password, so the lock survives restarts and works across instances.

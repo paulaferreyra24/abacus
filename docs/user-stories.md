@@ -7,23 +7,29 @@ Amounts are in ARS. Money is stored in cents (ADR-0002).
 
 ## Epic 1 — Accounts
 
-### US-01 Open a wallet — `doing`
+### US-01 Open a wallet — `done`
 As a new user, I want a wallet as soon as I sign up, so that I can receive money right away.
 
 - AC1: Signing up creates one ARS account with balance 0.00.
 - AC2: The account gets a unique alias of three lowercase words joined by dots (`river.lamp.seven`).
 - AC3: I can change my alias once it is free; aliases are 6–30 characters, letters, digits and dots.
 
-  _M2 opens wallets with a random alias through the API; tying them to a sign-up (AC1) and
-  changing the alias (AC3) come with accounts in M3._
+  _Verified by `AuthApiIT` and by hand with curl: sign-up returns a 0.00 wallet with a
+  three-word alias; a free alias can be taken and is then used for transfers; a taken one gets 409._
 
-### US-02 Sign up and sign in — `todo`
+### US-02 Sign up and sign in — `done`
 As a user, I want to sign in with email and password, so that only I can move my money.
 
-- AC1: The password has at least 10 characters and is stored as an Argon2id hash.
+- AC1: I sign up with my name (2–60 characters), email and a password of at least 10 characters, stored as an Argon2id hash. An email already in use is rejected.
 - AC2: Signing in returns an access token; every money endpoint rejects requests without one.
 - AC3: I can only read and move money from my own account (another user's id returns 404).
 - AC4: After 5 failed sign-ins in 15 minutes the email is locked for 15 minutes.
+- AC5: Before sending, I can look up an alias and see the name of its owner (for US-11 AC3).
+
+  _Verified by `AuthApiIT` and by hand with curl: every money endpoint answers 401 without a
+  token, and also with a tampered, expired or foreign-issuer one; another user's wallet answers
+  404 for reads, top-ups, transfers and alias changes; the sixth sign-in after five failures gets
+  429 with `Retry-After`. Making failed attempts roll back makes the lockout test fail._
 
 ## Epic 2 — Moving money
 
