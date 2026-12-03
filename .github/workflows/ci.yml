@@ -21,3 +21,19 @@ jobs:
       - name: Format, compile, architecture rules, unit and integration tests
         # Integration tests start PostgreSQL with Testcontainers (Docker is available on the runner).
         run: ./mvnw --batch-mode --no-transfer-progress verify
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Format, lint, unit tests and production build
+        run: npm run check

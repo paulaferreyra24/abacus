@@ -29,7 +29,7 @@ backend/src/main/java/dev/abacus/
 ├── application/     # use cases + port interfaces they need
 ├── infrastructure/  # adapters: JPA persistence, clock, id generation
 └── api/             # Spring MVC controllers, DTOs, error mapping, security
-frontend/            # web app (milestone M5)
+frontend/            # Angular web app: core/ (API, session, drafts), pages/, shared/
 ```
 
 | #      | Rule                                                                                     | Enforced       |
@@ -78,5 +78,5 @@ An accepted ADR is not reopened in review; a new ADR supersedes it.
 
 - [ ] Acceptance criteria met and checked by running the system, not only the tests
 - [ ] `./mvnw verify` passes in `backend/` (format, compile, architecture rules, unit and integration tests)
-- [ ] `npm run check` passes in `frontend/` (once it exists)
+- [ ] `npm run check` passes in `frontend/` (format, lint, unit tests, build)
 - [ ] Docs and ADRs updated if behaviour, architecture or a decision changed
