@@ -1,6 +1,7 @@
 package dev.abacus.infrastructure;
 
 import dev.abacus.domain.LedgerTransaction;
+import dev.abacus.domain.TransactionId;
 import dev.abacus.domain.TransactionKind;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -32,6 +33,9 @@ class LedgerTransactionEntity {
     @Column(name = "posted_at", nullable = false, updatable = false)
     private Instant postedAt;
 
+    @Column(name = "refund_of", updatable = false)
+    private UUID refundOf;
+
     protected LedgerTransactionEntity() {}
 
     LedgerTransactionEntity(LedgerTransaction transaction) {
@@ -40,5 +44,6 @@ class LedgerTransactionEntity {
         this.currency = transaction.currency().code();
         this.description = transaction.description();
         this.postedAt = transaction.postedAt();
+        this.refundOf = transaction.refundOf().map(TransactionId::value).orElse(null);
     }
 }
