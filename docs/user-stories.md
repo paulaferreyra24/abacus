@@ -115,10 +115,17 @@ As an operator, I want to check that the books balance, so that I find errors be
 
 ## Epic 5 — Web
 
-### US-11 Web app — `todo`
+### US-11 Web app — `done`
 As an account holder, I want a web app, so that I can use my wallet without calling the API.
 
 - AC1: Sign up, sign in and sign out.
 - AC2: Home shows balance, alias and the latest movements.
 - AC3: Send money with a confirmation step that shows the recipient's name before sending.
 - AC4: A retried send (double click, refresh) never creates two transfers.
+
+  _Verified by `send.spec.ts` and `auth.spec.ts`, and by hand in a browser against the real API:
+  sign-up, top-up, a transfer whose confirmation showed the recipient's name, a double click
+  that sent one request, and a transfer whose answer was dropped in the browser after the
+  server had taken it — after a page refresh the app offered the same transfer, the retry came
+  back as a replay and the balance moved once. A tampered token signs the user out with a
+  "session ended" notice. Giving every click a new key makes the retry and refresh tests fail._

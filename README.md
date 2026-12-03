@@ -4,7 +4,7 @@ A digital wallet built on a double-entry ledger. Users top up money, send it to 
 people by alias and see every movement — and the system guarantees that money is never
 created or lost along the way.
 
-> **Status:** M4 done — sign-up and sign-in, transfers by alias, refunds, monthly CSV statements and reconciliation, on a double-entry ledger in PostgreSQL behind a REST API. Next: the web app (M5). See the [roadmap](docs/roadmap.md).
+> **Status:** M5 done — an Angular web app over a REST API: sign-up and sign-in, transfers by alias with a confirmation step, refunds, monthly CSV statements and reconciliation, on a double-entry ledger in PostgreSQL. Next: release 1.0 with demo data. See the [roadmap](docs/roadmap.md).
 
 ## What it guarantees
 
@@ -34,17 +34,22 @@ created or lost along the way.
   user's wallet answers 404, as if it did not exist. Passwords are Argon2id hashes, sign-in
   does not reveal which emails exist, and 5 failures in 15 minutes lock the email
   ([ADR-0006](docs/adr/0006-authentication.md)).
+- **A double click is not two payments.** The web app gives each transfer one idempotency key
+  and keeps it with the draft, so a double click, a lost answer or a page refresh retries the
+  same transfer instead of sending a new one ([ADR-0009](docs/adr/0009-web-app.md)).
 
 ## Architecture
 
 Hexagonal: a plain-Java `domain` with the rules, `application` use cases behind ports, and
 adapters for persistence (JPA) and the REST API. The dependency rules are **ArchUnit tests**
 that run on every build — a wrong dependency, a framework import in the domain, reading the
-clock or a `double` field fails it. Details in [docs/architecture.md](docs/architecture.md).
+clock or a `double` field fails it. The web app in `frontend/` is Angular with signals and
+strict templates, served on the same origin as the API. Details in
+[docs/architecture.md](docs/architecture.md).
 
 ## Run it
 
-Needs JDK 25 and Docker. Maven comes with the project (`mvnw`).
+Needs JDK 25, Docker and Node 24. Maven comes with the project (`mvnw`).
 
 ```bash
 cd backend
@@ -52,7 +57,16 @@ cd backend
 ./mvnw spring-boot:test-run   # run the API against a throwaway PostgreSQL container
 ```
 
-Then open http://localhost:8080/swagger-ui.html, or:
+In a second terminal, start the web app; it forwards `/api` to the API on :8080:
+
+```bash
+cd frontend
+npm ci
+npm start                     # http://localhost:4200
+npm run check                 # format, lint, unit tests, production build
+```
+
+Or use the API directly at http://localhost:8080/swagger-ui.html, or:
 
 ```bash
 curl -X POST localhost:8080/api/auth/sign-up -H 'Content-Type: application/json' \

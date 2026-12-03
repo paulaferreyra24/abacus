@@ -3,8 +3,8 @@
 ## Overview
 
 ```
-            HTTP (JSON)                              SQL
- client ───────────────▶ api ──▶ application ──▶ ports ◀── infrastructure ──▶ PostgreSQL
+ Angular    HTTP (JSON)                              SQL
+ web app ──────────────▶ api ──▶ application ──▶ ports ◀── infrastructure ──▶ PostgreSQL
                                      │                         (JPA adapters)
                                      ▼
                                    domain
@@ -105,6 +105,26 @@ Details and alternatives in [ADR-0006](adr/0006-authentication.md).
 - **Throttling is a domain rule.** `SignInThrottle` decides from the recent failures and `now`
   whether an email is locked; attempts are stored in PostgreSQL in a transaction that does not
   roll back on a wrong password, so the lock survives restarts and works across instances.
+
+## Web app
+
+Details and alternatives in [ADR-0009](adr/0009-web-app.md).
+
+- **Same origin.** The Angular app calls `/api` on its own origin (a dev-server proxy locally),
+  so there is no CORS to configure and the token never goes to another host: the interceptor
+  only adds it to `/api/` requests.
+- **Session.** The token lives in `sessionStorage`, gone when the tab closes. A 401 on a request
+  that carried a token ends the session, clears every `abacus.*` key and sends the user to
+  sign in with a "session ended" notice.
+- **One key per intended movement.** Reviewing a transfer creates a draft with a fresh
+  idempotency key, stored in `sessionStorage`. Every send of that draft — a double click, a
+  retry after a network error, a retry after a refresh — uses the same key, so the API's
+  exactly-once guarantee (ADR-0005) reaches the user. Editing or cancelling forgets the draft;
+  only a new intention gets a new key.
+- **Amounts stay strings.** The app never turns money into a JavaScript number: input is
+  normalised by a regex, display is formatted digit by digit.
+- **Errors by code.** Refusals are shown from the problem's `code`, and a network error or 5xx
+  says the outcome is unknown and that retrying is safe.
 
 ## Corrections and audit
 
