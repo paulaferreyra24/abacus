@@ -54,7 +54,8 @@ public class MoveMoney {
 
     /** Adds money to a wallet from external funding. */
     @Transactional
-    public MovementResult topUp(AccountId wallet, Money amount, IdempotencyKey key) {
+    public MovementResult topUp(Caller caller, AccountId wallet, Money amount, IdempotencyKey key) {
+        caller.requireOwns(wallet);
         var hash = hash("top-up", amount.toString());
         return idempotent(
                 wallet,
@@ -67,7 +68,9 @@ public class MoveMoney {
 
     /** Sends money from one wallet to the wallet with the given alias. */
     @Transactional
-    public MovementResult send(AccountId from, Alias to, Money amount, String description, IdempotencyKey key) {
+    public MovementResult send(
+            Caller caller, AccountId from, Alias to, Money amount, String description, IdempotencyKey key) {
+        caller.requireOwns(from);
         var hash = hash("transfer", to.value(), amount.toString(), description.strip());
         return idempotent(
                 from,

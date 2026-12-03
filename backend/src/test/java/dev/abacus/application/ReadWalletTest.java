@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import dev.abacus.domain.AccountId;
 import dev.abacus.domain.Currency;
 import dev.abacus.domain.Money;
+import dev.abacus.domain.UserId;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
@@ -30,6 +31,10 @@ class ReadWalletTest {
         return Money.parse(amount, Currency.ARS);
     }
 
+    private static Caller as(Wallet wallet) {
+        return new Caller(new UserId(wallet.id().value()), wallet.id());
+    }
+
     private static MovementQuery all(int limit) {
         return new MovementQuery(Optional.empty(), Optional.empty(), Optional.empty(), limit);
     }
@@ -40,24 +45,24 @@ class ReadWalletTest {
         var openWallet = new OpenWallet(store, ids, new Random(5), clock);
         ana = openWallet.open();
         bruno = openWallet.open();
-        moveMoney.topUp(ana.id(), ars("100.00"), new IdempotencyKey("k0"));
+        moveMoney.topUp(as(ana), ana.id(), ars("100.00"), new IdempotencyKey("k0"));
         for (var amount : new String[] {"10.00", "20.00", "30.00"}) {
             clock.advance(Duration.ofHours(1));
-            moveMoney.send(ana.id(), bruno.alias(), ars(amount), "x", new IdempotencyKey("k" + amount));
+            moveMoney.send(as(ana), ana.id(), bruno.alias(), ars(amount), "x", new IdempotencyKey("k" + amount));
         }
         clock.advance(Duration.ofHours(1));
-        moveMoney.topUp(bruno.id(), ars("5.00"), new IdempotencyKey("b0"));
-        moveMoney.send(bruno.id(), ana.alias(), ars("5.00"), "back", new IdempotencyKey("b1"));
+        moveMoney.topUp(as(bruno), bruno.id(), ars("5.00"), new IdempotencyKey("b0"));
+        moveMoney.send(as(bruno), bruno.id(), ana.alias(), ars("5.00"), "back", new IdempotencyKey("b1"));
     }
 
     @Test
     void shows_the_balance() {
-        assertThat(readWallet.wallet(ana.id()).balance()).isEqualTo(ars("45.00"));
+        assertThat(readWallet.wallet(as(ana), ana.id()).balance()).isEqualTo(ars("45.00"));
     }
 
     @Test
     void lists_newest_first_with_signed_amounts_and_running_balance() {
-        var page = readWallet.movements(ana.id(), all(20));
+        var page = readWallet.movements(as(ana), ana.id(), all(20));
 
         assertThat(page.items())
                 .extracting(
@@ -74,11 +79,11 @@ class ReadWalletTest {
 
     @Test
     void pages_with_a_cursor_without_gaps_or_repeats() {
-        var first = readWallet.movements(ana.id(), all(2));
+        var first = readWallet.movements(as(ana), ana.id(), all(2));
         var second = readWallet.movements(
-                ana.id(), new MovementQuery(first.nextCursor(), Optional.empty(), Optional.empty(), 2));
+                as(ana), ana.id(), new MovementQuery(first.nextCursor(), Optional.empty(), Optional.empty(), 2));
         var third = readWallet.movements(
-                ana.id(), new MovementQuery(second.nextCursor(), Optional.empty(), Optional.empty(), 2));
+                as(ana), ana.id(), new MovementQuery(second.nextCursor(), Optional.empty(), Optional.empty(), 2));
 
         assertThat(first.items()).hasSize(2);
         assertThat(second.items()).hasSize(2);
@@ -93,17 +98,22 @@ class ReadWalletTest {
         var to = START.plus(Duration.ofHours(3));
 
         var page = readWallet.movements(
-                ana.id(), new MovementQuery(Optional.empty(), Optional.of(from), Optional.of(to), 20));
+                as(ana), ana.id(), new MovementQuery(Optional.empty(), Optional.of(from), Optional.of(to), 20));
 
         assertThat(page.items()).extracting(m -> m.amount().toPlainString()).containsExactly("-20.00", "-10.00");
     }
 
     @Test
-    void unknown_wallets_are_not_found() {
+    void unknown_wallets_and_other_peoples_wallets_look_the_same() {
         var unknown = new AccountId(UUID.randomUUID());
 
-        assertThatThrownBy(() -> readWallet.wallet(unknown)).isInstanceOf(NotFoundException.class);
-        assertThatThrownBy(() -> readWallet.movements(unknown, all(20))).isInstanceOf(NotFoundException.class);
-        assertThatThrownBy(() -> readWallet.wallet(InMemoryStore.FUNDING)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> readWallet.wallet(as(ana), unknown)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> readWallet.movements(as(ana), unknown, all(20)))
+                .isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> readWallet.wallet(as(ana), bruno.id()))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessage("No wallet with id " + bruno.id());
+        assertThatThrownBy(() -> readWallet.movements(as(ana), bruno.id(), all(20)))
+                .isInstanceOf(NotFoundException.class);
     }
 }
