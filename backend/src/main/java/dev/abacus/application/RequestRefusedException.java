@@ -1,8 +1,14 @@
 package dev.abacus.application;
 
-/** A request refused before the domain rules apply: unknown resources, bad keys. */
+/** A request refused outside the money rules: unknown resources, bad keys, failed sign-ins. */
 public abstract sealed class RequestRefusedException extends RuntimeException
-        permits NotFoundException, IdempotencyKeyReusedException, InvalidIdempotencyKeyException {
+        permits NotFoundException,
+                IdempotencyKeyReusedException,
+                InvalidIdempotencyKeyException,
+                EmailTakenException,
+                AliasTakenException,
+                InvalidCredentialsException,
+                SignInLockedException {
 
     protected RequestRefusedException(String message) {
         super(message);

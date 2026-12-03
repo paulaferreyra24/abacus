@@ -5,11 +5,13 @@ import dev.abacus.domain.AccountId;
 import dev.abacus.domain.AccountType;
 import dev.abacus.domain.Alias;
 import dev.abacus.domain.Currency;
+import dev.abacus.domain.Email;
 import dev.abacus.domain.Entry;
 import dev.abacus.domain.LedgerTransaction;
 import dev.abacus.domain.Money;
 import dev.abacus.domain.Posting;
 import dev.abacus.domain.TransactionId;
+import dev.abacus.domain.UserId;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -22,7 +24,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /** An in-memory stand-in for PostgreSQL, implementing every port, for fast use case tests. */
-class InMemoryStore implements Accounts, LedgerWriter, IdempotencyKeys, Movements {
+class InMemoryStore implements Accounts, LedgerWriter, IdempotencyKeys, Movements, Users, SignInAttempts {
 
     static final AccountId FUNDING = new AccountId(new UUID(0, 1));
 
@@ -31,6 +33,11 @@ class InMemoryStore implements Accounts, LedgerWriter, IdempotencyKeys, Movement
     final List<LedgerTransaction> journal = new ArrayList<>();
     final Map<String, StoredKey> keys = new HashMap<>();
     final List<List<AccountId>> lockCalls = new ArrayList<>();
+    final Map<UserId, UserRecord> users = new LinkedHashMap<>();
+    final List<Attempt> attempts = new ArrayList<>();
+
+    record Attempt(Email email, boolean succeeded, Instant at) {}
+
     private final List<Line> lines = new ArrayList<>();
 
     private record Line(long id, AccountId account, LedgerTransaction transaction, Entry entry, Money balanceAfter) {}
@@ -48,6 +55,14 @@ class InMemoryStore implements Accounts, LedgerWriter, IdempotencyKeys, Movement
     @Override
     public boolean aliasExists(Alias alias) {
         return aliases.containsValue(alias);
+    }
+
+    @Override
+    public void changeAlias(AccountId id, Alias alias) {
+        if (aliasExists(alias)) {
+            throw new AliasTakenException();
+        }
+        aliases.put(id, alias);
     }
 
     @Override
@@ -145,5 +160,58 @@ class InMemoryStore implements Accounts, LedgerWriter, IdempotencyKeys, Movement
                 line.transaction().description(),
                 line.transaction().postedAt(),
                 line.id());
+    }
+
+    @Override
+    public boolean emailExists(Email email) {
+        return findByEmail(email).isPresent();
+    }
+
+    @Override
+    public void create(UserRecord user, Instant createdAt) {
+        if (emailExists(user.email())) {
+            throw new EmailTakenException();
+        }
+        users.put(user.id(), user);
+    }
+
+    @Override
+    public Optional<UserRecord> findByEmail(Email email) {
+        return users.values().stream().filter(u -> u.email().equals(email)).findFirst();
+    }
+
+    @Override
+    public Optional<UserRecord> findById(UserId id) {
+        return Optional.ofNullable(users.get(id));
+    }
+
+    @Override
+    public Optional<Recipient> findRecipient(Alias alias) {
+        return findIdByAlias(alias)
+                .flatMap(wallet -> users.values().stream()
+                        .filter(u -> u.wallet().equals(wallet))
+                        .findFirst()
+                        .map(u -> new Recipient(alias, u.name())));
+    }
+
+    @Override
+    public List<Instant> failuresSinceLastSuccess(Email email) {
+        var failures = new ArrayList<Instant>();
+        for (var attempt : attempts) {
+            if (!attempt.email().equals(email)) {
+                continue;
+            }
+            if (attempt.succeeded()) {
+                failures.clear();
+            } else {
+                failures.add(attempt.at());
+            }
+        }
+        return failures;
+    }
+
+    @Override
+    public void record(Email email, boolean succeeded, Instant at) {
+        attempts.add(new Attempt(email, succeeded, at));
     }
 }

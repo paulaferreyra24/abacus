@@ -17,6 +17,9 @@ public interface Accounts {
 
     boolean aliasExists(Alias alias);
 
+    /** @throws AliasTakenException if another wallet took the alias first */
+    void changeAlias(AccountId id, Alias alias);
+
     Optional<AccountId> findIdByAlias(Alias alias);
 
     /** A user wallet as its owner sees it; empty for unknown ids and for system accounts. */

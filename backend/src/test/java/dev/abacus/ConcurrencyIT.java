@@ -2,6 +2,7 @@ package dev.abacus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.abacus.application.Caller;
 import dev.abacus.application.IdempotencyKey;
 import dev.abacus.application.MoveMoney;
 import dev.abacus.application.MovementResult;
@@ -11,6 +12,7 @@ import dev.abacus.application.Wallet;
 import dev.abacus.domain.Currency;
 import dev.abacus.domain.InsufficientFundsException;
 import dev.abacus.domain.Money;
+import dev.abacus.domain.UserId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -73,14 +75,19 @@ class ConcurrencyIT {
         return new IdempotencyKey(UUID.randomUUID().toString());
     }
 
+    /** The use cases are called directly here, as the wallet's owner. */
+    private static Caller as(Wallet wallet) {
+        return new Caller(new UserId(wallet.id().value()), wallet.id());
+    }
+
     private Wallet funded(String amount) {
         var wallet = openWallet.open();
-        moveMoney.topUp(wallet.id(), ars(amount), newKey());
+        moveMoney.topUp(as(wallet), wallet.id(), ars(amount), newKey());
         return wallet;
     }
 
     private Money balance(Wallet wallet) {
-        return readWallet.wallet(wallet.id()).balance();
+        return readWallet.wallet(as(wallet), wallet.id()).balance();
     }
 
     /** Runs every task at the same moment and returns their outcomes, successes and failures. */
@@ -122,7 +129,7 @@ class ConcurrencyIT {
         var tasks = new ArrayList<Callable<MovementResult>>();
         for (int i = 0; i < 200; i++) {
             var to = recipients.get(i % recipients.size()).alias();
-            tasks.add(() -> moveMoney.send(ana.id(), to, ars("1.00"), "", newKey()));
+            tasks.add(() -> moveMoney.send(as(ana), ana.id(), to, ars("1.00"), "", newKey()));
         }
 
         var outcomes = race(tasks);
@@ -145,8 +152,8 @@ class ConcurrencyIT {
         var bruno = funded("1000.00");
         var tasks = new ArrayList<Callable<MovementResult>>();
         for (int i = 0; i < 100; i++) {
-            tasks.add(() -> moveMoney.send(ana.id(), bruno.alias(), ars("3.00"), "", newKey()));
-            tasks.add(() -> moveMoney.send(bruno.id(), ana.alias(), ars("3.00"), "", newKey()));
+            tasks.add(() -> moveMoney.send(as(ana), ana.id(), bruno.alias(), ars("3.00"), "", newKey()));
+            tasks.add(() -> moveMoney.send(as(bruno), bruno.id(), ana.alias(), ars("3.00"), "", newKey()));
         }
 
         var outcomes = race(tasks);
@@ -163,7 +170,7 @@ class ConcurrencyIT {
         var key = newKey();
         var tasks = new ArrayList<Callable<MovementResult>>();
         for (int i = 0; i < 20; i++) {
-            tasks.add(() -> moveMoney.send(ana.id(), bruno.alias(), ars("10.00"), "once", key));
+            tasks.add(() -> moveMoney.send(as(ana), ana.id(), bruno.alias(), ars("10.00"), "once", key));
         }
 
         var results = race(tasks).stream()

@@ -1,6 +1,7 @@
 package dev.abacus.infrastructure;
 
 import dev.abacus.application.Accounts;
+import dev.abacus.application.AliasTakenException;
 import dev.abacus.application.Wallet;
 import dev.abacus.domain.Account;
 import dev.abacus.domain.AccountId;
@@ -15,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -38,6 +40,18 @@ class JpaAccounts implements Accounts {
     @Override
     public boolean aliasExists(Alias alias) {
         return findIdByAlias(alias).isPresent();
+    }
+
+    /** The unique index decides between two requests racing for the same alias. */
+    @Override
+    public void changeAlias(AccountId id, Alias alias) {
+        try {
+            jdbc.sql("UPDATE accounts SET alias = ? WHERE id = ? AND type = 'USER'")
+                    .params(alias.value(), id.value())
+                    .update();
+        } catch (DuplicateKeyException taken) {
+            throw new AliasTakenException();
+        }
     }
 
     @Override

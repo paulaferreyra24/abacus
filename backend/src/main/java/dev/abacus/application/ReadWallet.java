@@ -17,12 +17,13 @@ public class ReadWallet {
         this.movements = movements;
     }
 
-    public Wallet wallet(AccountId id) {
+    public Wallet wallet(Caller caller, AccountId id) {
+        caller.requireOwns(id);
         return accounts.findWallet(id).orElseThrow(() -> walletNotFound(id));
     }
 
-    public MovementPage movements(AccountId id, MovementQuery query) {
-        wallet(id);
+    public MovementPage movements(Caller caller, AccountId id, MovementQuery query) {
+        wallet(caller, id);
         return movements.list(id, query);
     }
 

@@ -13,7 +13,10 @@ public abstract sealed class DomainException extends RuntimeException
                 SameAccountException,
                 LimitExceededException,
                 InvalidDescriptionException,
-                InvalidAliasException {
+                InvalidAliasException,
+                InvalidEmailException,
+                WeakPasswordException,
+                InvalidNameException {
 
     protected DomainException(String message) {
         super(message);
