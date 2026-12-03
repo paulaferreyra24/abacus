@@ -18,7 +18,8 @@ USD must be impossible, not just unlikely.
 - Operations on two different currencies throw.
 - Decimal text (`"1234.56"`) is parsed and formatted only at the edges (API and CSV), with
   exactly two decimals for ARS; more decimals are rejected, never rounded.
-- In PostgreSQL, amounts are `BIGINT` columns with the currency in a `CHAR(3)` column.
+- In PostgreSQL, amounts are `BIGINT` columns with the currency in a `TEXT` column checked
+  against `^[A-Z]{3}$`.
 - `double`, `float` and `BigDecimal` arithmetic are not allowed outside `Money` (R5).
 
 ## Alternatives considered
