@@ -44,23 +44,45 @@ stored value still equals the sum of the entries.
 
 | Guarantee                     | First line                                      | Second line                       |
 | ----------------------------- | ----------------------------------------------- | --------------------------------- |
-| Transaction sums to zero      | `LedgerTransaction` refuses to be built otherwise | Deferred constraint trigger      |
+| Transaction sums to zero      | `LedgerTransaction` refuses to be built otherwise | Deferred constraint trigger (also checks currency) |
 | Balance never negative        | Domain rule checked under a row lock            | `CHECK (balance >= 0)` for user accounts |
 | History never edited          | No update/delete paths in code                  | Trigger rejects UPDATE and DELETE |
-| Money moves exactly once      | Idempotency record stored in the same transaction | Unique constraint on the key    |
-| No lost updates               | `SELECT … FOR UPDATE` in a fixed account order  | —                                 |
+| Money moves exactly once      | Idempotency key stored in the same transaction (ADR-0005) | Primary key on (account, key) |
+| No lost updates               | `SELECT … FOR UPDATE` in a fixed account order (ADR-0004) | Reconciliation (US-10)   |
 
 The database rules are deliberately redundant: if a bug ever slips past the domain, the
 transaction fails instead of corrupting the books.
 
 ## Request flow: send money
 
-1. `api` validates the request shape and reads the `Idempotency-Key` header.
-2. `application` opens a database transaction and looks up the key. A finished match returns
-   the stored result; a match with a different request is rejected.
+1. `api` validates the request shape, parses the amount and reads the `Idempotency-Key` header.
+2. `application` opens a database transaction and looks up the key. A match returns the
+   stored result; a match with a different request is rejected. Only then is the recipient's
+   alias resolved, so a retry replays even if that alias changed meanwhile.
 3. It locks both accounts with `SELECT … FOR UPDATE`, always in ascending id order so two
    opposite transfers cannot deadlock.
 4. `domain` decides: checks the amount, the currencies and the funds, and builds the
    balanced `LedgerTransaction` with the new balances.
-5. `infrastructure` writes the transaction, its entries, both balances and the idempotency
-   record. Commit.
+5. Under the lock, the key is looked up again: an identical request may have committed while
+   this one waited.
+6. `infrastructure` writes the transaction, its entries (with the balance after each one),
+   both balances and the idempotency key. At commit, PostgreSQL checks that the entries
+   balance.
+
+## Persistence
+
+- **Writes** go through JPA entities in `infrastructure`, mapped by hand to and from the
+  domain records. Entities never leave that layer.
+- **Reads** for history and lookups are plain SQL with `JdbcClient`: a read model needs rows,
+  not entities. Both share the same database transaction, so the ledger writer flushes before
+  any JDBC read of the rows it just wrote.
+- **Schema** is owned by Flyway (`db/migration`); Hibernate only validates it at startup.
+- **History** pages by entry id (keyset pagination): stable while new movements arrive,
+  and as fast on page 1,000 as on page 1.
+
+## API
+
+REST under `/api/wallets`, documented with OpenAPI at `/swagger-ui.html`. Amounts are strings
+with two decimals. Refusals are RFC 9457 problem details with a stable `code`
+(`insufficient-funds`, `idempotency-key-reused`, …); the mapping from refusal to HTTP status
+is an exhaustive `switch` over sealed types, so a new refusal does not compile until it has one.
