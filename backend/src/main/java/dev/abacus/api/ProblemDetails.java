@@ -2,6 +2,7 @@ package dev.abacus.api;
 
 import dev.abacus.application.AliasTakenException;
 import dev.abacus.application.EmailTakenException;
+import dev.abacus.application.ForbiddenException;
 import dev.abacus.application.IdempotencyKeyReusedException;
 import dev.abacus.application.InvalidCredentialsException;
 import dev.abacus.application.InvalidIdempotencyKeyException;
@@ -16,7 +17,11 @@ import dev.abacus.domain.InvalidAmountException;
 import dev.abacus.domain.InvalidDescriptionException;
 import dev.abacus.domain.InvalidEmailException;
 import dev.abacus.domain.InvalidNameException;
+import dev.abacus.domain.InvalidPeriodException;
 import dev.abacus.domain.LimitExceededException;
+import dev.abacus.domain.NotRefundableException;
+import dev.abacus.domain.RefundExceedsTransferException;
+import dev.abacus.domain.RefundWindowClosedException;
 import dev.abacus.domain.SameAccountException;
 import dev.abacus.domain.WeakPasswordException;
 import java.net.URI;
@@ -51,11 +56,15 @@ class ProblemDetails extends ResponseEntityExceptionHandler {
                     InvalidAliasException _,
                     InvalidEmailException _,
                     WeakPasswordException _,
-                    InvalidNameException _ -> HttpStatus.BAD_REQUEST;
+                    InvalidNameException _,
+                    InvalidPeriodException _ -> HttpStatus.BAD_REQUEST;
             case InsufficientFundsException _,
                     SameAccountException _,
                     LimitExceededException _,
-                    CurrencyMismatchException _ -> HttpStatus.UNPROCESSABLE_CONTENT;
+                    CurrencyMismatchException _,
+                    NotRefundableException _,
+                    RefundExceedsTransferException _,
+                    RefundWindowClosedException _ -> HttpStatus.UNPROCESSABLE_CONTENT;
         };
         return problem(status, e.code(), e.getMessage());
     }
@@ -69,6 +78,7 @@ class ProblemDetails extends ResponseEntityExceptionHandler {
             case EmailTakenException _, AliasTakenException _ -> HttpStatus.CONFLICT;
             case InvalidCredentialsException _ -> HttpStatus.UNAUTHORIZED;
             case SignInLockedException _ -> HttpStatus.TOO_MANY_REQUESTS;
+            case ForbiddenException _ -> HttpStatus.FORBIDDEN;
         };
         var response = ResponseEntity.status(status);
         if (e instanceof SignInLockedException locked) {

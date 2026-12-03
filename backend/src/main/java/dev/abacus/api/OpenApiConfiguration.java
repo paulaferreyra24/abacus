@@ -24,7 +24,7 @@ class OpenApiConfiguration {
                                         .scheme("bearer")
                                         .bearerFormat("JWT")
                                         .description("The accessToken from sign-up or sign-in")))
-                .info(new Info().title("Abacus API").version("0.3.0").description("""
+                .info(new Info().title("Abacus API").version("0.4.0").description("""
                                 A digital wallet on a double-entry ledger. Sign up or sign in, then press \
                                 Authorize and paste the accessToken. Amounts are strings with two decimals. \
                                 Requests that move money need an Idempotency-Key header: a retry with the same \

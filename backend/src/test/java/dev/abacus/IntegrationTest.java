@@ -13,9 +13,16 @@ import org.springframework.context.annotation.Import;
  * test uses this same setup, so Spring starts the context (and the container) only once.
  *
  * <p>The ledger cannot be truncated (R6), so tests never clean up: each one opens fresh wallets.
+ * The nightly reconciliation is off, so it cannot run in the middle of a test.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@SpringBootTest(
+        webEnvironment = WebEnvironment.RANDOM_PORT,
+        properties = {"abacus.operators=" + IntegrationTest.OPERATOR, "abacus.reconciliation.cron=-"})
 @Import(TestcontainersConfiguration.class)
-public @interface IntegrationTest {}
+public @interface IntegrationTest {
+
+    /** The one email with the operator role in tests (ADR-0008). */
+    String OPERATOR = "operator@abacus.test";
+}
