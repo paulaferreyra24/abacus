@@ -1,0 +1,97 @@
+# User stories
+
+Status: `todo` · `doing` · `done`. A story is `done` only when its acceptance criteria (AC)
+were checked by running the system (CLAUDE.md §7); green tests alone mean `doing`.
+
+Amounts are in ARS. Money is stored in cents (ADR-0002).
+
+## Epic 1 — Accounts
+
+### US-01 Open a wallet — `todo`
+As a new user, I want a wallet as soon as I sign up, so that I can receive money right away.
+
+- AC1: Signing up creates one ARS account with balance 0.00.
+- AC2: The account gets a unique alias of three lowercase words joined by dots (`river.lamp.seven`).
+- AC3: I can change my alias once it is free; aliases are 6–30 characters, letters, digits and dots.
+
+### US-02 Sign up and sign in — `todo`
+As a user, I want to sign in with email and password, so that only I can move my money.
+
+- AC1: The password has at least 10 characters and is stored as an Argon2id hash.
+- AC2: Signing in returns an access token; every money endpoint rejects requests without one.
+- AC3: I can only read and move money from my own account (another user's id returns 404).
+- AC4: After 5 failed sign-ins in 15 minutes the email is locked for 15 minutes.
+
+## Epic 2 — Moving money
+
+### US-03 Top up — `todo`
+As an account holder, I want to add money to my wallet, so that I can send it later.
+
+- AC1: A top-up moves money from the external funding account to mine in one transaction.
+- AC2: The amount is greater than 0 and at most 1,000,000.00 per top-up.
+- AC3: The top-up appears in my history with its own description.
+
+### US-04 Send money — `todo`
+As an account holder, I want to send money to another person by alias, so that I can pay them.
+
+- AC1: I give an alias, an amount and an optional description (up to 140 characters).
+- AC2: If my balance is lower than the amount, nothing moves and I get a clear "insufficient funds" error.
+- AC3: Sending to my own account, to an unknown alias or an amount of 0 is rejected.
+- AC4: The transfer is one ledger transaction: my account is debited and the recipient's credited, or neither.
+
+### US-05 Exactly-once transfers — `todo`
+As an account holder, I want a retried transfer to move money only once, so that a bad connection never charges me twice.
+
+- AC1: Every transfer request carries an `Idempotency-Key` header; requests without it are rejected.
+- AC2: Repeating a request with the same key returns the original result and moves no money.
+- AC3: Reusing a key with a different amount, recipient or description is rejected with 422.
+- AC4: Two simultaneous requests with the same key produce exactly one transfer.
+
+### US-06 Safe under concurrency — `todo`
+As an account holder, I want my balance to stay correct when several payments happen at once.
+
+- AC1: Concurrent transfers from one account never leave it below zero.
+- AC2: Every concurrent transfer either completes fully or not at all.
+- AC3: Transfers between two accounts in opposite directions at the same time never deadlock the system.
+
+## Epic 3 — History
+
+### US-07 Balance and history — `todo`
+As an account holder, I want to see my balance and movements, so that I know where my money went.
+
+- AC1: The balance is shown with two decimals.
+- AC2: History is newest first, 20 per page, and shows date, counterparty alias, description, signed amount and balance after the movement.
+- AC3: History can be filtered by date range.
+
+### US-08 Monthly statement — `todo`
+As an account holder, I want a statement for a month, so that I can keep my own records.
+
+- AC1: A CSV with opening balance, every movement of the month and closing balance.
+- AC2: Opening balance + sum of movements = closing balance.
+
+## Epic 4 — Corrections and audit
+
+### US-09 Refund a transfer — `todo`
+As the recipient of a transfer, I want to refund it fully or partly, so that mistakes can be undone.
+
+- AC1: A refund is a new transaction in the opposite direction linked to the original.
+- AC2: The total refunded never exceeds the original amount.
+- AC3: The original transfer and its entries are never modified.
+- AC4: Refunds are possible for 30 days after the transfer.
+
+### US-10 Reconciliation — `todo`
+As an operator, I want to check that the books balance, so that I find errors before users do.
+
+- AC1: The sum of all ledger entries per currency is zero.
+- AC2: Every account's stored balance equals the sum of its entries.
+- AC3: The report lists every discrepancy found, or states that there are none, with the time it ran.
+
+## Epic 5 — Web
+
+### US-11 Web app — `todo`
+As an account holder, I want a web app, so that I can use my wallet without calling the API.
+
+- AC1: Sign up, sign in and sign out.
+- AC2: Home shows balance, alias and the latest movements.
+- AC3: Send money with a confirmation step that shows the recipient's name before sending.
+- AC4: A retried send (double click, refresh) never creates two transfers.
