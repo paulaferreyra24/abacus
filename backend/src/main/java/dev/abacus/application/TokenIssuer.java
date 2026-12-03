@@ -7,7 +7,8 @@ import java.time.Instant;
 /** Port: signs access tokens. */
 public interface TokenIssuer {
 
-    AccessToken issue(UserId user, AccountId wallet, Instant now);
+    /** @param operator whether the token grants the operator role (ADR-0008) */
+    AccessToken issue(UserId user, AccountId wallet, boolean operator, Instant now);
 
     record AccessToken(String value, Instant expiresAt) {
 

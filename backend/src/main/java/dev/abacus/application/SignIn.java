@@ -26,6 +26,7 @@ public class SignIn {
     private final SignInAttempts attempts;
     private final PasswordHasher hasher;
     private final TokenIssuer tokens;
+    private final Operators operators;
     private final Clock clock;
 
     public SignIn(
@@ -34,9 +35,11 @@ public class SignIn {
             SignInAttempts attempts,
             PasswordHasher hasher,
             TokenIssuer tokens,
+            Operators operators,
             Clock clock) {
         this.users = users;
         this.accounts = accounts;
+        this.operators = operators;
         this.attempts = attempts;
         this.hasher = hasher;
         this.tokens = tokens;
@@ -64,7 +67,8 @@ public class SignIn {
 
         var record = user.get();
         var wallet = accounts.findWallet(record.wallet()).orElseThrow();
-        return new Session(record, wallet, tokens.issue(record.id(), record.wallet(), now));
+        return new Session(
+                record, wallet, tokens.issue(record.id(), record.wallet(), operators.isOperator(address), now));
     }
 
     private static Optional<Email> parse(String email) {

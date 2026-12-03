@@ -15,6 +15,7 @@ public class SignUp {
     private final OpenWallet openWallet;
     private final PasswordHasher hasher;
     private final TokenIssuer tokens;
+    private final Operators operators;
     private final IdGenerator ids;
     private final Clock clock;
 
@@ -23,8 +24,10 @@ public class SignUp {
             OpenWallet openWallet,
             PasswordHasher hasher,
             TokenIssuer tokens,
+            Operators operators,
             IdGenerator ids,
             Clock clock) {
+        this.operators = operators;
         this.users = users;
         this.openWallet = openWallet;
         this.hasher = hasher;
@@ -45,6 +48,6 @@ public class SignUp {
         var user = new UserRecord(ids.newUserId(), address, displayName, hasher.hash(password), wallet.id());
         var now = clock.instant();
         users.create(user, now);
-        return new Session(user, wallet, tokens.issue(user.id(), wallet.id(), now));
+        return new Session(user, wallet, tokens.issue(user.id(), wallet.id(), operators.isOperator(address), now));
     }
 }

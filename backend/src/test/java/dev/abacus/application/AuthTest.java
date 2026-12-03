@@ -26,9 +26,10 @@ class AuthTest {
     private final MutableClock clock = new MutableClock(Instant.parse("2026-12-02T15:00:00Z"));
     private final FakeAuth.Hasher hasher = new FakeAuth.Hasher();
     private final FakeAuth.Tokens tokens = new FakeAuth.Tokens();
+    private final FakeAuth.OperatorList operators = new FakeAuth.OperatorList();
     private final SignUp signUp =
-            new SignUp(store, new OpenWallet(store, ids, new Random(9), clock), hasher, tokens, ids, clock);
-    private final SignIn signIn = new SignIn(store, store, store, hasher, tokens, clock);
+            new SignUp(store, new OpenWallet(store, ids, new Random(9), clock), hasher, tokens, operators, ids, clock);
+    private final SignIn signIn = new SignIn(store, store, store, hasher, tokens, operators, clock);
 
     private Session paula() {
         return signUp.signUp("Paula Ferreyra", "Paula@Example.com", PASSWORD);
@@ -194,5 +195,18 @@ class AuthTest {
             return e;
         }
         throw new AssertionError("expected a refusal");
+    }
+
+    @Test
+    void listed_emails_get_the_operator_role_in_their_token_and_others_do_not() {
+        operators.emails.add(new Email("ops@example.com"));
+
+        var operator = signUp.signUp("Ops Team", "OPS@example.com", PASSWORD);
+        var holder = paula();
+        var signedIn = signIn.signIn("ops@example.com", PASSWORD);
+
+        assertThat(operator.token().value()).endsWith("-operator");
+        assertThat(signedIn.token().value()).endsWith("-operator");
+        assertThat(holder.token().value()).doesNotEndWith("-operator");
     }
 }

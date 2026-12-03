@@ -8,7 +8,8 @@ public abstract sealed class RequestRefusedException extends RuntimeException
                 EmailTakenException,
                 AliasTakenException,
                 InvalidCredentialsException,
-                SignInLockedException {
+                SignInLockedException,
+                ForbiddenException {
 
     protected RequestRefusedException(String message) {
         super(message);

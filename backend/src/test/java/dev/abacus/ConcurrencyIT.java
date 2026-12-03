@@ -12,6 +12,7 @@ import dev.abacus.application.Wallet;
 import dev.abacus.domain.Currency;
 import dev.abacus.domain.InsufficientFundsException;
 import dev.abacus.domain.Money;
+import dev.abacus.domain.RefundExceedsTransferException;
 import dev.abacus.domain.UserId;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,7 +29,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * US-05 and US-06 under real contention: many threads, one PostgreSQL. All tasks wait on a
+ * US-05, US-06 and US-09 under real contention: many threads, one PostgreSQL. All tasks wait on a
  * latch and start together, so they really do race for the same rows.
  */
 @IntegrationTest
@@ -185,5 +186,31 @@ class ConcurrencyIT {
                 .hasSize(1);
         assertThat(balance(ana)).isEqualTo(ars("90.00"));
         assertThat(balance(bruno)).isEqualTo(ars("10.00"));
+    }
+
+    @Test
+    void thirty_simultaneous_refunds_never_return_more_than_the_transfer() throws Exception {
+        var ana = funded("100.00");
+        // Bruno can afford every refund, so only the refund rule can stop the extra ones.
+        var bruno = funded("100.00");
+        var transfer = moveMoney
+                .send(as(ana), ana.id(), bruno.alias(), ars("50.00"), "Pizza", newKey())
+                .movement()
+                .transaction();
+        var tasks = new ArrayList<Callable<MovementResult>>();
+        for (int i = 0; i < 30; i++) {
+            tasks.add(() -> moveMoney.refund(as(bruno), bruno.id(), transfer, ars("5.00"), "", newKey()));
+        }
+
+        var failures = race(tasks).stream().map(ConcurrencyIT::failure).toList();
+
+        assertThat(failures.stream().filter(f -> f == null).count())
+                .as("exactly the refunds the transfer covers")
+                .isEqualTo(10);
+        assertThat(failures.stream().filter(f -> f != null))
+                .as("every other one was refused for exceeding the transfer, nothing else")
+                .allSatisfy(f -> assertThat(f).isInstanceOf(RefundExceedsTransferException.class));
+        assertThat(balance(ana)).isEqualTo(ars("100.00"));
+        assertThat(balance(bruno)).isEqualTo(ars("100.00"));
     }
 }
