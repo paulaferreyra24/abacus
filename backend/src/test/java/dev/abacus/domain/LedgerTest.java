@@ -175,6 +175,9 @@ class LedgerTest {
             new LimitExceededException("Top-up", ars("1.00"), ars("2.00")),
             new InvalidDescriptionException("x"),
             new InvalidAliasException("x"),
+            new InvalidEmailException("x"),
+            new WeakPasswordException("x"),
+            new InvalidNameException("x"),
         };
 
         for (var e : all) {
@@ -186,6 +189,9 @@ class LedgerTest {
                 case LimitExceededException _ -> "limit-exceeded";
                 case InvalidDescriptionException _ -> "invalid-description";
                 case InvalidAliasException _ -> "invalid-alias";
+                case InvalidEmailException _ -> "invalid-email";
+                case WeakPasswordException _ -> "weak-password";
+                case InvalidNameException _ -> "invalid-name";
             };
             assertThat(e.code()).isEqualTo(expected);
         }
