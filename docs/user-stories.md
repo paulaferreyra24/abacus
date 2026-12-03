@@ -77,15 +77,19 @@ As an account holder, I want to see my balance and movements, so that I know whe
 - AC2: History is newest first, 20 per page, and shows date, counterparty alias, description, signed amount and balance after the movement.
 - AC3: History can be filtered by date range.
 
-### US-08 Monthly statement — `todo`
+### US-08 Monthly statement — `done`
 As an account holder, I want a statement for a month, so that I can keep my own records.
 
 - AC1: A CSV with opening balance, every movement of the month and closing balance.
 - AC2: Opening balance + sum of movements = closing balance.
 
+  _Verified by `StatementApiIT` (a strict CSV reader checks AC2 on the downloaded file) and by
+  hand: months are Buenos Aires calendar months (ADR-0008), and a description starting with `=`
+  is written as text so a spreadsheet does not run it._
+
 ## Epic 4 — Corrections and audit
 
-### US-09 Refund a transfer — `todo`
+### US-09 Refund a transfer — `done`
 As the recipient of a transfer, I want to refund it fully or partly, so that mistakes can be undone.
 
 - AC1: A refund is a new transaction in the opposite direction linked to the original.
@@ -93,12 +97,21 @@ As the recipient of a transfer, I want to refund it fully or partly, so that mis
 - AC3: The original transfer and its entries are never modified.
 - AC4: Refunds are possible for 30 days after the transfer.
 
-### US-10 Reconciliation — `todo`
+  _Verified by `RefundApiIT`, `MoveMoneyTest` (the 30-day window) and `ConcurrencyIT`: 30
+  simultaneous 5.00 refunds of a 50.00 transfer produce exactly 10. Reading the refunded total
+  before the lock lets extra refunds through the domain, and the database trigger rejects them
+  at commit (ADR-0007)._
+
+### US-10 Reconciliation — `done`
 As an operator, I want to check that the books balance, so that I find errors before users do.
 
 - AC1: The sum of all ledger entries per currency is zero.
 - AC2: Every account's stored balance equals the sum of its entries.
 - AC3: The report lists every discrepancy found, or states that there are none, with the time it ran.
+
+  _Verified by `ReconciliationApiIT` and by hand: changing a stored balance by 0.07 in SQL makes
+  the operator's report list `balance-mismatch` and `last-entry-mismatch` for that account;
+  account holders get 403. It also runs nightly and logs each discrepancy (ADR-0008)._
 
 ## Epic 5 — Web
 

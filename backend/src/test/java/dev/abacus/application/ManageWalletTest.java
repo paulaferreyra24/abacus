@@ -20,6 +20,7 @@ class ManageWalletTest {
             new OpenWallet(store, ids, new Random(11), clock),
             new FakeAuth.Hasher(),
             new FakeAuth.Tokens(),
+            new FakeAuth.OperatorList(),
             ids,
             clock);
     private final ManageWallet manage = new ManageWallet(store, store);

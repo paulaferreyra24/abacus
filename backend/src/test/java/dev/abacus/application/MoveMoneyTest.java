@@ -8,9 +8,13 @@ import dev.abacus.domain.Alias;
 import dev.abacus.domain.Currency;
 import dev.abacus.domain.InsufficientFundsException;
 import dev.abacus.domain.Money;
+import dev.abacus.domain.NotRefundableException;
+import dev.abacus.domain.RefundExceedsTransferException;
+import dev.abacus.domain.RefundWindowClosedException;
 import dev.abacus.domain.SameAccountException;
 import dev.abacus.domain.TransactionKind;
 import dev.abacus.domain.UserId;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Random;
@@ -23,7 +27,7 @@ class MoveMoneyTest {
     private final InMemoryStore store = new InMemoryStore();
     private final SequentialIds ids = new SequentialIds();
     private final MutableClock clock = new MutableClock(Instant.parse("2026-12-02T15:00:00Z"));
-    private final MoveMoney moveMoney = new MoveMoney(store, store, store, store, ids, clock);
+    private final MoveMoney moveMoney = new MoveMoney(store, store, store, store, store, ids, clock);
     private final OpenWallet openWallet = new OpenWallet(store, ids, new Random(3), clock);
 
     private Wallet ana;
@@ -204,6 +208,91 @@ class MoveMoneyTest {
             var retry = moveMoney.send(as(ana), ana.id(), bruno.alias(), ars("30.00"), " Lunch ", key("s-1"));
 
             assertThat(retry.replayed()).isTrue();
+        }
+    }
+
+    @Nested
+    class Refund {
+
+        private MovementResult pizza;
+
+        @BeforeEach
+        void ana_pays_bruno() {
+            moveMoney.topUp(as(ana), ana.id(), ars("100.00"), key("seed"));
+            pizza = moveMoney.send(as(ana), ana.id(), bruno.alias(), ars("30.00"), "Pizza", key("pizza"));
+        }
+
+        private MovementResult refund(String amount, String key) {
+            return moveMoney.refund(as(bruno), bruno.id(), pizza.movement().transaction(), ars(amount), "", key(key));
+        }
+
+        @Test
+        void returns_money_to_the_sender_and_links_the_transfer() {
+            var result = refund("30.00", "r-1");
+
+            assertThat(result.replayed()).isFalse();
+            assertThat(result.movement().kind()).isEqualTo(TransactionKind.REFUND);
+            assertThat(result.movement().amount()).isEqualTo(ars("-30.00"));
+            assertThat(result.movement().counterparty()).contains(ana.alias());
+            assertThat(result.movement().refundOf()).contains(pizza.movement().transaction());
+            assertThat(balance(ana)).isEqualTo(ars("100.00"));
+            assertThat(balance(bruno)).isEqualTo(ars("0.00"));
+        }
+
+        @Test
+        void partial_refunds_add_up_to_at_most_the_transfer() {
+            refund("10.00", "r-1");
+            refund("15.00", "r-2");
+
+            assertThatThrownBy(() -> refund("5.01", "r-3")).isInstanceOf(RefundExceedsTransferException.class);
+            assertThat(refund("5.00", "r-4").movement().balanceAfter()).isEqualTo(ars("0.00"));
+            assertThat(balance(ana)).isEqualTo(ars("100.00"));
+        }
+
+        @Test
+        void a_retry_with_the_same_key_refunds_once() {
+            var first = refund("10.00", "r-1");
+            var retry = refund("10.00", "r-1");
+
+            assertThat(retry.replayed()).isTrue();
+            assertThat(retry.movement().transaction())
+                    .isEqualTo(first.movement().transaction());
+            assertThat(balance(bruno)).isEqualTo(ars("20.00"));
+            assertThatThrownBy(() -> refund("11.00", "r-1")).isInstanceOf(IdempotencyKeyReusedException.class);
+        }
+
+        @Test
+        void closes_thirty_days_after_the_transfer() {
+            clock.advance(Duration.ofDays(30));
+
+            assertThatThrownBy(() -> refund("1.00", "r-1")).isInstanceOf(RefundWindowClosedException.class);
+        }
+
+        @Test
+        void the_sender_cannot_take_the_money_back() {
+            assertThatThrownBy(() -> moveMoney.refund(
+                            as(ana), ana.id(), pizza.movement().transaction(), ars("30.00"), "", key("r-1")))
+                    .isInstanceOf(NotRefundableException.class);
+            assertThat(balance(bruno)).isEqualTo(ars("30.00"));
+        }
+
+        @Test
+        void someone_elses_transfer_looks_like_it_does_not_exist() {
+            var carla = openWallet.open();
+
+            assertThatThrownBy(() -> moveMoney.refund(
+                            as(carla), carla.id(), pizza.movement().transaction(), ars("1.00"), "", key("r-1")))
+                    .isInstanceOf(NotFoundException.class);
+            assertThatThrownBy(() -> moveMoney.refund(
+                            as(bruno), bruno.id(), ids.newTransactionId(), ars("1.00"), "", key("r-2")))
+                    .isInstanceOf(NotFoundException.class);
+        }
+
+        @Test
+        void locks_both_wallets_like_any_other_movement() {
+            refund("10.00", "r-1");
+
+            assertThat(store.lockCalls.getLast()).containsExactlyInAnyOrder(ana.id(), bruno.id());
         }
     }
 

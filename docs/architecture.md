@@ -49,6 +49,8 @@ stored value still equals the sum of the entries.
 | History never edited          | No update/delete paths in code                  | Trigger rejects UPDATE and DELETE |
 | Money moves exactly once      | Idempotency key stored in the same transaction (ADR-0005) | Primary key on (account, key) |
 | No lost updates               | `SELECT … FOR UPDATE` in a fixed account order (ADR-0004) | Reconciliation (US-10)   |
+| Refunds never exceed the transfer | Refunded total read under the recipient's lock (ADR-0007) | Deferred trigger on refunds |
+| Stored balances match the ledger | Balance written with its entries in one transaction | Reconciliation, nightly and on demand (ADR-0008) |
 
 The database rules are deliberately redundant: if a bug ever slips past the domain, the
 transaction fails instead of corrupting the books.
@@ -103,3 +105,18 @@ Details and alternatives in [ADR-0006](adr/0006-authentication.md).
 - **Throttling is a domain rule.** `SignInThrottle` decides from the recent failures and `now`
   whether an email is locked; attempts are stored in PostgreSQL in a transaction that does not
   roll back on a wrong password, so the lock survives restarts and works across instances.
+
+## Corrections and audit
+
+- **Refunds** (ADR-0007) reuse the movement pipeline: the use case loads the original transfer
+  through the `Journal` port, then the same idempotency and locking steps as a transfer run,
+  and `Ledger.refund` decides. The total already refunded is read after the recipient's row is
+  locked; every refund of a transfer debits that recipient, so refunds of one transfer queue up.
+- **Statements** (ADR-0008) are a read: the balance before the month plus every entry in it,
+  in one REPEATABLE READ snapshot. `Statement` refuses to exist unless every line continues
+  from the previous balance; `api` only formats it as CSV and neutralises cells a spreadsheet
+  would run as formulas.
+- **Reconciliation** (ADR-0008) reads raw facts through the `LedgerAudit` port in one snapshot,
+  and `Reconciliation` in the domain decides what counts as a discrepancy. Operators run it at
+  `GET /api/operator/reconciliation`; a scheduled job in `infrastructure` runs it nightly and
+  logs each discrepancy as an error.

@@ -16,6 +16,10 @@ final class Api {
 
     record Response(int status, HttpResponse<String> raw, JsonNode json) {
 
+        String body() {
+            return raw.body();
+        }
+
         String header(String name) {
             return raw.headers().firstValue(name).orElse(null);
         }
@@ -108,7 +112,11 @@ final class Api {
         token.ifPresent(t -> request.header("Authorization", "Bearer " + t));
         try {
             var response = CLIENT.send(request.build(), HttpResponse.BodyHandlers.ofString());
-            var body = response.body().isBlank() ? json.nullNode() : json.readTree(response.body());
+            var isJson = response.headers()
+                    .firstValue("Content-Type")
+                    .map(type -> type.contains("json"))
+                    .orElse(false);
+            var body = isJson && !response.body().isBlank() ? json.readTree(response.body()) : json.nullNode();
             return new Response(response.statusCode(), response, body);
         } catch (IOException e) {
             throw new IllegalStateException(e);

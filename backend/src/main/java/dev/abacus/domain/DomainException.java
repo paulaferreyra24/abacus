@@ -16,7 +16,11 @@ public abstract sealed class DomainException extends RuntimeException
                 InvalidAliasException,
                 InvalidEmailException,
                 WeakPasswordException,
-                InvalidNameException {
+                InvalidNameException,
+                NotRefundableException,
+                RefundExceedsTransferException,
+                RefundWindowClosedException,
+                InvalidPeriodException {
 
     protected DomainException(String message) {
         super(message);

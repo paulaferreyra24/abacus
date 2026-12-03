@@ -1,5 +1,7 @@
 package dev.abacus.domain;
 
+import java.time.Duration;
+
 /** Every limit the rules apply, in one place (CLAUDE.md §3). */
 public final class Limits {
 
@@ -8,6 +10,9 @@ public final class Limits {
 
     /** Longest description of a movement, in characters (US-04 AC1). */
     public static final int MAX_DESCRIPTION_LENGTH = 140;
+
+    /** How long after a transfer its recipient can refund it (US-09 AC4). */
+    public static final Duration REFUND_WINDOW = Duration.ofDays(30);
 
     private Limits() {}
 

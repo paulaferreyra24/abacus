@@ -15,7 +15,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * The database's own line of defence (ADR-0003): these tests bypass the domain on purpose and
+ * The database's own line of defence (ADR-0003, ADR-0007): these tests bypass the domain on purpose and
  * write bad data straight into the tables. Every attempt must fail.
  */
 @IntegrationTest
@@ -149,5 +149,49 @@ class LedgerSchemaIT {
                         .param(system)
                         .update())
                 .hasMessageContaining("only_users_have_aliases");
+    }
+
+    private UUID refund(UUID of, UUID from, UUID to, long amount) {
+        return tx.execute(status -> {
+            var id = UUID.randomUUID();
+            jdbc.sql("INSERT INTO ledger_transactions (id, kind, currency, description, posted_at, refund_of)"
+                            + " VALUES (?, 'REFUND', 'ARS', '', ?, ?)")
+                    .params(id, NOW, of)
+                    .update();
+            entry(id, from, -amount);
+            entry(id, to, amount);
+            return id;
+        });
+    }
+
+    @Test
+    void refunds_of_a_transfer_never_add_up_to_more_than_it_at_commit() {
+        var transfer = balancedTransaction();
+        refund(transfer, bruno, ana, 60);
+
+        assertThat(refund(transfer, bruno, ana, 40)).isNotNull();
+        assertThatThrownBy(() -> refund(transfer, bruno, ana, 1))
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("more than the 100 it moved");
+    }
+
+    @Test
+    void a_refund_moves_money_back_from_the_recipient_to_the_sender() {
+        var transfer = balancedTransaction();
+
+        assertThatThrownBy(() -> refund(transfer, ana, bruno, 10)).hasMessageContaining("must move money from");
+    }
+
+    @Test
+    void only_a_refund_points_at_another_transaction_and_only_at_a_transfer() {
+        var transfer = balancedTransaction();
+        var aRefund = refund(transfer, bruno, ana, 10);
+
+        assertThatThrownBy(() -> refund(aRefund, ana, bruno, 1)).hasMessageContaining("not a transfer");
+        assertThatThrownBy(() -> jdbc.sql("INSERT INTO ledger_transactions (id, kind, currency, description,"
+                                + " posted_at, refund_of) VALUES (?, 'TRANSFER', 'ARS', '', ?, ?)")
+                        .params(UUID.randomUUID(), NOW, transfer)
+                        .update())
+                .hasMessageContaining("only_refunds_point_at_a_transaction");
     }
 }

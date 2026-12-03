@@ -8,6 +8,8 @@ import static dev.abacus.domain.Fixtures.wallet;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Instant;
+import java.util.Optional;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -165,6 +167,112 @@ class LedgerTest {
         }
     }
 
+    @Nested
+    class Refund {
+
+        private final Account ana = wallet("100.00");
+        private final Account bruno = wallet("0");
+        private final LedgerTransaction pizza = Ledger.transfer(transactionId(), ana, bruno, ars("30.00"), "Pizza", NOW)
+                .transaction();
+        private final Account brunoAfter = bruno.post(ars("30.00"));
+        private final Account anaAfter = ana.post(ars("-30.00"));
+
+        private Posting refund(String amount, String alreadyRefunded, Instant now) {
+            return Ledger.refund(
+                    transactionId(), pizza, ars(alreadyRefunded), brunoAfter, anaAfter, ars(amount), "", now);
+        }
+
+        @Test
+        void moves_money_back_from_the_recipient_to_the_sender_linked_to_the_transfer() {
+            var posting = refund("30.00", "0", NOW.plusSeconds(60));
+
+            var refund = posting.transaction();
+            assertThat(refund.kind()).isEqualTo(TransactionKind.REFUND);
+            assertThat(refund.refundOf()).contains(pizza.id());
+            assertThat(refund.description()).isEqualTo("Refund");
+            assertThat(refund.amountFor(bruno.id())).contains(ars("-30.00"));
+            assertThat(refund.amountFor(ana.id())).contains(ars("30.00"));
+            assertThat(posting.account(bruno.id()).balance()).isEqualTo(ars("0.00"));
+            assertThat(posting.account(ana.id()).balance()).isEqualTo(ars("100.00"));
+        }
+
+        @Test
+        void can_be_partial_and_repeated_up_to_the_original_amount() {
+            assertThat(refund("10.00", "0", NOW).account(ana.id()).balance()).isEqualTo(ars("80.00"));
+            assertThat(refund("20.00", "10.00", NOW).transaction().kind()).isEqualTo(TransactionKind.REFUND);
+        }
+
+        @Test
+        void never_returns_more_than_was_received() {
+            assertThatThrownBy(() -> refund("20.01", "10.00", NOW))
+                    .isInstanceOf(RefundExceedsTransferException.class)
+                    .hasMessageStartingWith("Only 20.00 ARS of this transfer can still be refunded");
+            assertThatThrownBy(() -> refund("30.01", "0", NOW)).isInstanceOf(RefundExceedsTransferException.class);
+        }
+
+        @Test
+        void is_possible_until_thirty_days_after_the_transfer() {
+            var lastMoment = NOW.plus(Limits.REFUND_WINDOW).minusMillis(1);
+
+            assertThat(refund("1.00", "0", lastMoment).transaction().postedAt()).isEqualTo(lastMoment);
+            assertThatThrownBy(() -> refund("1.00", "0", NOW.plus(Limits.REFUND_WINDOW)))
+                    .isInstanceOf(RefundWindowClosedException.class);
+        }
+
+        @Test
+        void only_the_recipient_of_a_transfer_can_refund_it() {
+            assertThatThrownBy(() ->
+                            Ledger.refund(transactionId(), pizza, ars("0"), anaAfter, brunoAfter, ars("1.00"), "", NOW))
+                    .isInstanceOf(NotRefundableException.class)
+                    .hasMessage("Only the recipient of a transfer can refund it");
+        }
+
+        @Test
+        void top_ups_and_refunds_cannot_be_refunded() {
+            var funding = funding();
+            var topUp = Ledger.topUp(transactionId(), funding, ana, ars("5.00"), NOW)
+                    .transaction();
+            var refund = refund("5.00", "0", NOW).transaction();
+
+            assertThatThrownBy(() ->
+                            Ledger.refund(transactionId(), topUp, ars("0"), anaAfter, funding, ars("1.00"), "", NOW))
+                    .isInstanceOf(NotRefundableException.class);
+            assertThatThrownBy(() -> Ledger.refund(
+                            transactionId(), refund, ars("0"), anaAfter, brunoAfter, ars("1.00"), "", NOW))
+                    .isInstanceOf(NotRefundableException.class);
+        }
+
+        @Test
+        void needs_the_money_to_still_be_there() {
+            var spent = new Account(bruno.id(), AccountType.USER, ars("5.00"));
+
+            assertThatThrownBy(() ->
+                            Ledger.refund(transactionId(), pizza, ars("0"), spent, anaAfter, ars("10.00"), "", NOW))
+                    .isInstanceOf(InsufficientFundsException.class);
+        }
+
+        @Test
+        void keeps_a_description_when_given_and_checks_the_amount() {
+            var posting = Ledger.refund(
+                    transactionId(), pizza, ars("0"), brunoAfter, anaAfter, ars("5.00"), " Wrong pizza ", NOW);
+
+            assertThat(posting.transaction().description()).isEqualTo("Wrong pizza");
+            assertThatThrownBy(() -> refund("0", "0", NOW)).isInstanceOf(InvalidAmountException.class);
+        }
+
+        @Test
+        void a_refund_and_only_a_refund_points_at_another_transaction() {
+            var entries = pizza.entries();
+
+            assertThatThrownBy(() -> new LedgerTransaction(
+                            transactionId(), TransactionKind.REFUND, entries, "", NOW, Optional.empty()))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> new LedgerTransaction(
+                            transactionId(), TransactionKind.TRANSFER, entries, "", NOW, Optional.of(pizza.id())))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
     @Test
     void every_refusal_has_a_stable_code_for_the_api() {
         DomainException[] all = {
@@ -178,6 +286,10 @@ class LedgerTest {
             new InvalidEmailException("x"),
             new WeakPasswordException("x"),
             new InvalidNameException("x"),
+            new NotRefundableException("x"),
+            new RefundExceedsTransferException(ars("10.00"), ars("4.00"), ars("7.00")),
+            new RefundWindowClosedException(NOW),
+            new InvalidPeriodException("x"),
         };
 
         for (var e : all) {
@@ -192,6 +304,10 @@ class LedgerTest {
                 case InvalidEmailException _ -> "invalid-email";
                 case WeakPasswordException _ -> "weak-password";
                 case InvalidNameException _ -> "invalid-name";
+                case NotRefundableException _ -> "not-refundable";
+                case RefundExceedsTransferException _ -> "refund-exceeds-transfer";
+                case RefundWindowClosedException _ -> "refund-window-closed";
+                case InvalidPeriodException _ -> "invalid-period";
             };
             assertThat(e.code()).isEqualTo(expected);
         }

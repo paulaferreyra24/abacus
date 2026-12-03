@@ -13,7 +13,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Tries to break the books with thousands of random top-ups and transfers, many of them invalid.
+ * Tries to break the books with thousands of random top-ups, transfers and refunds, many of them
+ * invalid.
  * After every step the guarantees of docs/vision.md must still hold. Seeds are fixed so that a
  * failure can be replayed.
  */
@@ -45,15 +46,38 @@ class LedgerInvariantsTest {
             var to = accounts.get(wallets.get(random.nextInt(WALLETS)));
             var before = Map.copyOf(accounts);
             try {
-                Posting posting = random.nextInt(4) == 0
-                        ? Ledger.topUp(transactionId(), accounts.get(funding.id()), to, amount, NOW)
-                        : Ledger.transfer(
-                                transactionId(),
-                                accounts.get(wallets.get(random.nextInt(WALLETS))),
-                                to,
-                                amount,
-                                "step " + step,
-                                NOW);
+                var choice = random.nextInt(8);
+                Posting posting;
+                if (choice < 2) {
+                    posting = Ledger.topUp(transactionId(), accounts.get(funding.id()), to, amount, NOW);
+                } else if (choice == 2 && !journal.isEmpty()) {
+                    // Any earlier transaction, refunded by any of its accounts: most are not refundable.
+                    var original = journal.get(random.nextInt(journal.size()));
+                    var entries = original.entries();
+                    var payer = entries.get(random.nextInt(entries.size())).account();
+                    var payee = entries.stream()
+                            .filter(e -> e.amount().isNegative())
+                            .findFirst()
+                            .orElseThrow()
+                            .account();
+                    posting = Ledger.refund(
+                            transactionId(),
+                            original,
+                            refunded(journal, original),
+                            accounts.get(payer),
+                            accounts.get(payee),
+                            amount,
+                            "",
+                            NOW);
+                } else {
+                    posting = Ledger.transfer(
+                            transactionId(),
+                            accounts.get(wallets.get(random.nextInt(WALLETS))),
+                            to,
+                            amount,
+                            "step " + step,
+                            NOW);
+                }
                 posting.accounts().forEach(a -> accounts.put(a.id(), a));
                 journal.add(posting.transaction());
                 applied++;
@@ -73,6 +97,18 @@ class LedgerInvariantsTest {
 
         assertThat(applied).as("the run exercised successful operations").isGreaterThan(STEPS / 4);
         assertThat(refused).as("the run exercised refusals").isGreaterThan(STEPS / 20);
+        assertThat(journal.stream().filter(t -> t.kind() == TransactionKind.REFUND))
+                .as("the run exercised refunds")
+                .isNotEmpty();
+        assertThat(journal.stream().filter(t -> t.kind() == TransactionKind.TRANSFER))
+                .as("no transfer was refunded for more than it moved")
+                .allSatisfy(transfer -> assertThat(refunded(journal, transfer)
+                                .isGreaterThan(transfer.entries().stream()
+                                        .filter(e -> e.amount().isPositive())
+                                        .findFirst()
+                                        .orElseThrow()
+                                        .amount()))
+                        .isFalse());
         var rebuilt = rebuildFromJournal(journal);
         assertThat(accounts.values())
                 .as("every balance can be rebuilt from the ledger alone")
@@ -88,6 +124,16 @@ class LedgerInvariantsTest {
             }
         }
         return rebuilt;
+    }
+
+    /** What has been refunded of {@code original} so far, as the database would tell. */
+    private static Money refunded(List<LedgerTransaction> journal, LedgerTransaction original) {
+        return journal.stream()
+                .filter(t -> t.refundOf().equals(java.util.Optional.of(original.id())))
+                .flatMap(t -> t.entries().stream())
+                .map(Entry::amount)
+                .filter(Money::isPositive)
+                .reduce(Money.zero(Currency.ARS), Money::plus);
     }
 
     private static Money sum(List<Money> amounts) {

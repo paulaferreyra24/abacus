@@ -4,9 +4,12 @@ import dev.abacus.domain.Account;
 import dev.abacus.domain.AccountId;
 import dev.abacus.domain.AccountType;
 import dev.abacus.domain.Alias;
+import dev.abacus.domain.Entry;
 import dev.abacus.domain.Ledger;
+import dev.abacus.domain.LedgerTransaction;
 import dev.abacus.domain.Money;
 import dev.abacus.domain.Posting;
+import dev.abacus.domain.TransactionId;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -21,7 +24,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * US-03 to US-06: top-ups and transfers, exactly once and safe under concurrency.
+ * US-03 to US-06 and US-09: top-ups, transfers and refunds, exactly once and safe under
+ * concurrency.
  *
  * <p>Every movement follows the same steps inside one database transaction: look up the
  * idempotency key, lock the accounts in id order, look the key up again under the lock, let the
@@ -34,6 +38,7 @@ public class MoveMoney {
     private final LedgerWriter ledger;
     private final IdempotencyKeys keys;
     private final Movements movements;
+    private final Journal journal;
     private final IdGenerator ids;
     private final Clock clock;
 
@@ -42,8 +47,10 @@ public class MoveMoney {
             LedgerWriter ledger,
             IdempotencyKeys keys,
             Movements movements,
+            Journal journal,
             IdGenerator ids,
             Clock clock) {
+        this.journal = journal;
         this.accounts = accounts;
         this.ledger = ledger;
         this.keys = keys;
@@ -84,6 +91,49 @@ public class MoveMoney {
                         amount,
                         description,
                         clock.instant()));
+    }
+
+    /**
+     * Returns part or all of a transfer this wallet received to the wallet that sent it (ADR-0007).
+     * The transfer is looked up before the fast path: it is append-only, so it cannot have
+     * changed since an earlier attempt.
+     */
+    @Transactional
+    public MovementResult refund(
+            Caller caller,
+            AccountId wallet,
+            TransactionId transfer,
+            Money amount,
+            String description,
+            IdempotencyKey key) {
+        caller.requireOwns(wallet);
+        var original = journal.find(transfer)
+                .filter(t -> t.amountFor(wallet).isPresent())
+                .orElseThrow(() -> new NotFoundException("No movement " + transfer + " in wallet " + wallet));
+        var hash = hash("refund", transfer.toString(), amount.toString(), description.strip());
+        return idempotent(
+                wallet,
+                key,
+                hash,
+                () -> otherAccount(original, wallet),
+                // Read under the recipient's lock: every refund of this transfer takes it too.
+                (locked, payee) -> Ledger.refund(
+                        ids.newTransactionId(),
+                        original,
+                        journal.refunded(transfer, original.currency()),
+                        locked.get(wallet),
+                        locked.get(payee),
+                        amount,
+                        description,
+                        clock.instant()));
+    }
+
+    private static AccountId otherAccount(LedgerTransaction transaction, AccountId account) {
+        return transaction.entries().stream()
+                .map(Entry::account)
+                .filter(other -> !other.equals(account))
+                .findFirst()
+                .orElseThrow();
     }
 
     private MovementResult idempotent(

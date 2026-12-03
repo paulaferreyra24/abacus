@@ -11,9 +11,12 @@ import dev.abacus.domain.AccountId;
 import dev.abacus.domain.Alias;
 import dev.abacus.domain.Currency;
 import dev.abacus.domain.Money;
+import dev.abacus.domain.TransactionId;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -21,7 +24,10 @@ import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -118,6 +124,48 @@ class WalletController {
                 request.descriptionOrEmpty(),
                 key(key));
         return created(result);
+    }
+
+    @PostMapping("/{id}/refunds")
+    @Operation(
+            summary = "Refund a transfer this wallet received, fully or partly",
+            description = "Within 30 days; the refunds of a transfer never add up to more than it.")
+    ResponseEntity<MovementResponse> refund(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID id,
+            @Parameter(description = "One per intended refund; reuse it only to retry")
+                    @RequestHeader(name = IDEMPOTENCY_KEY, required = false)
+                    String key,
+            @Valid @RequestBody RefundRequest request) {
+        var result = moveMoney.refund(
+                Callers.from(jwt),
+                new AccountId(id),
+                new TransactionId(request.transfer()),
+                Money.parse(request.amount(), Currency.ARS),
+                request.descriptionOrEmpty(),
+                key(key));
+        return created(result);
+    }
+
+    @GetMapping("/{id}/statements/{month}")
+    @Operation(
+            summary = "Monthly statement as CSV",
+            description = "Month as YYYY-MM, in Buenos Aires time: opening balance, every movement, closing balance.")
+    @ApiResponse(responseCode = "200", content = @Content(mediaType = StatementCsv.MEDIA_TYPE))
+    ResponseEntity<String> statement(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID id,
+            @Parameter(example = "2026-11") @PathVariable String month) {
+        var statement = readWallet.statement(Callers.from(jwt), new AccountId(id), StatementCsv.month(month));
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(StatementCsv.MEDIA_TYPE))
+                .header(
+                        HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment()
+                                .filename("abacus-statement-" + statement.month() + ".csv")
+                                .build()
+                                .toString())
+                .body(StatementCsv.write(statement));
     }
 
     private static IdempotencyKey key(String header) {

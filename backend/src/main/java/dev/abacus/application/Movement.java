@@ -13,6 +13,7 @@ import java.util.Optional;
  * @param amount signed from this account's point of view: negative when money left it
  * @param counterparty the other wallet's alias; empty for top-ups
  * @param cursor opaque position used to fetch the next page
+ * @param refundOf for a refund, the transfer it corrects (ADR-0007)
  */
 public record Movement(
         TransactionId transaction,
@@ -22,4 +23,5 @@ public record Movement(
         Optional<Alias> counterparty,
         String description,
         Instant postedAt,
-        long cursor) {}
+        long cursor,
+        Optional<TransactionId> refundOf) {}

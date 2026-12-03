@@ -12,6 +12,7 @@ import dev.abacus.domain.TransactionId;
 import dev.abacus.domain.TransactionKind;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -28,7 +29,7 @@ class JdbcMovements implements Movements {
     /** One row per entry of the account, with the other side's alias (null for system accounts). */
     private static final String SELECT = """
             SELECT e.id, e.amount, e.balance_after,
-                   t.id AS transaction_id, t.kind, t.currency, t.description, t.posted_at,
+                   t.id AS transaction_id, t.kind, t.currency, t.description, t.posted_at, t.refund_of,
                    other.alias AS counterparty
               FROM ledger_entries e
               JOIN ledger_transactions t ON t.id = e.transaction_id
@@ -87,6 +88,29 @@ class JdbcMovements implements Movements {
                 .optional();
     }
 
+    @Override
+    public List<Movement> between(AccountId account, Instant from, Instant to) {
+        return jdbc.sql(SELECT + " AND t.posted_at >= ? AND t.posted_at < ? ORDER BY e.id")
+                .params(account.value(), from.atOffset(ZoneOffset.UTC), to.atOffset(ZoneOffset.UTC))
+                .query(JdbcMovements::movement)
+                .list();
+    }
+
+    @Override
+    public Optional<Money> balanceBefore(AccountId account, Instant instant) {
+        return jdbc.sql("""
+                        SELECT e.balance_after, t.currency
+                          FROM ledger_entries e
+                          JOIN ledger_transactions t ON t.id = e.transaction_id
+                         WHERE e.account_id = ? AND t.posted_at < ?
+                         ORDER BY e.id DESC
+                         LIMIT 1
+                        """)
+                .params(account.value(), instant.atOffset(ZoneOffset.UTC))
+                .query((rs, row) -> Money.of(rs.getLong("balance_after"), Currency.valueOf(rs.getString("currency"))))
+                .optional();
+    }
+
     private static Movement movement(ResultSet rs, int row) throws SQLException {
         var currency = Currency.valueOf(rs.getString("currency"));
         return new Movement(
@@ -97,6 +121,7 @@ class JdbcMovements implements Movements {
                 Optional.ofNullable(rs.getString("counterparty")).map(Alias::new),
                 rs.getString("description"),
                 rs.getObject("posted_at", OffsetDateTime.class).toInstant(),
-                rs.getLong("id"));
+                rs.getLong("id"),
+                Optional.ofNullable(rs.getObject("refund_of", UUID.class)).map(TransactionId::new));
     }
 }

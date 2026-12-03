@@ -10,6 +10,7 @@ import dev.abacus.domain.Entry;
 import dev.abacus.domain.LedgerTransaction;
 import dev.abacus.domain.Money;
 import dev.abacus.domain.Posting;
+import dev.abacus.domain.Reconciliation;
 import dev.abacus.domain.TransactionId;
 import dev.abacus.domain.UserId;
 import java.time.Instant;
@@ -24,7 +25,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 /** An in-memory stand-in for PostgreSQL, implementing every port, for fast use case tests. */
-class InMemoryStore implements Accounts, LedgerWriter, IdempotencyKeys, Movements, Users, SignInAttempts {
+class InMemoryStore
+        implements Accounts, LedgerWriter, IdempotencyKeys, Movements, Journal, LedgerAudit, Users, SignInAttempts {
 
     static final AccountId FUNDING = new AccountId(new UUID(0, 1));
 
@@ -146,6 +148,65 @@ class InMemoryStore implements Accounts, LedgerWriter, IdempotencyKeys, Movement
                 .map(this::movement);
     }
 
+    @Override
+    public List<Movement> between(AccountId account, Instant from, Instant to) {
+        return lines.stream()
+                .filter(l -> l.account().equals(account))
+                .filter(l -> !l.transaction().postedAt().isBefore(from)
+                        && l.transaction().postedAt().isBefore(to))
+                .sorted(Comparator.comparingLong(Line::id))
+                .map(this::movement)
+                .toList();
+    }
+
+    @Override
+    public Optional<Money> balanceBefore(AccountId account, Instant instant) {
+        return lines.stream()
+                .filter(l -> l.account().equals(account))
+                .filter(l -> l.transaction().postedAt().isBefore(instant))
+                .max(Comparator.comparingLong(Line::id))
+                .map(Line::balanceAfter);
+    }
+
+    @Override
+    public Optional<LedgerTransaction> find(TransactionId id) {
+        return journal.stream().filter(t -> t.id().equals(id)).findFirst();
+    }
+
+    @Override
+    public Money refunded(TransactionId transfer, Currency currency) {
+        return journal.stream()
+                .filter(t -> t.refundOf().equals(Optional.of(transfer)))
+                .flatMap(t -> t.entries().stream())
+                .map(Entry::amount)
+                .filter(Money::isPositive)
+                .reduce(Money.zero(currency), Money::plus);
+    }
+
+    @Override
+    public List<Money> totalsPerCurrency() {
+        var totals = new LinkedHashMap<Currency, Money>();
+        lines.forEach(l -> totals.merge(l.entry().amount().currency(), l.entry().amount(), Money::plus));
+        return List.copyOf(totals.values());
+    }
+
+    @Override
+    public List<Reconciliation.AccountFacts> accounts() {
+        return accounts.values().stream()
+                .map(account -> {
+                    var own = lines.stream()
+                            .filter(l -> l.account().equals(account.id()))
+                            .toList();
+                    var sum = own.stream()
+                            .map(l -> l.entry().amount())
+                            .reduce(Money.zero(account.currency()), Money::plus);
+                    var last =
+                            own.stream().max(Comparator.comparingLong(Line::id)).map(Line::balanceAfter);
+                    return new Reconciliation.AccountFacts(account.id(), account.balance(), sum, last);
+                })
+                .toList();
+    }
+
     private Movement movement(Line line) {
         var other = line.transaction().entries().stream()
                 .filter(e -> !e.account().equals(line.account()))
@@ -159,7 +220,8 @@ class InMemoryStore implements Accounts, LedgerWriter, IdempotencyKeys, Movement
                 other,
                 line.transaction().description(),
                 line.transaction().postedAt(),
-                line.id());
+                line.id(),
+                line.transaction().refundOf());
     }
 
     @Override

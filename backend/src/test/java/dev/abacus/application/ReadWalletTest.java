@@ -5,10 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.abacus.domain.AccountId;
 import dev.abacus.domain.Currency;
+import dev.abacus.domain.InvalidPeriodException;
 import dev.abacus.domain.Money;
+import dev.abacus.domain.Statement;
 import dev.abacus.domain.UserId;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.YearMonth;
 import java.util.Optional;
 import java.util.Random;
 import java.util.UUID;
@@ -22,8 +25,8 @@ class ReadWalletTest {
     private final InMemoryStore store = new InMemoryStore();
     private final SequentialIds ids = new SequentialIds();
     private final MutableClock clock = new MutableClock(START);
-    private final MoveMoney moveMoney = new MoveMoney(store, store, store, store, ids, clock);
-    private final ReadWallet readWallet = new ReadWallet(store, store);
+    private final MoveMoney moveMoney = new MoveMoney(store, store, store, store, store, ids, clock);
+    private final ReadWallet readWallet = new ReadWallet(store, store, clock);
     private Wallet ana;
     private Wallet bruno;
 
@@ -114,6 +117,42 @@ class ReadWalletTest {
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("No wallet with id " + bruno.id());
         assertThatThrownBy(() -> readWallet.movements(as(ana), bruno.id(), all(20)))
+                .isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
+    void a_statement_has_the_opening_balance_the_month_and_the_closing_balance() {
+        clock.set(Instant.parse("2027-01-05T15:00:00Z"));
+        moveMoney.topUp(as(ana), ana.id(), ars("1.00"), new IdempotencyKey("january"));
+
+        var december = readWallet.statement(as(ana), ana.id(), YearMonth.of(2026, 12));
+        var january = readWallet.statement(as(ana), ana.id(), YearMonth.of(2027, 1));
+
+        assertThat(december.opening()).isEqualTo(ars("0.00"));
+        assertThat(december.lines())
+                .extracting(Statement.Line::amount)
+                .containsExactly(ars("100.00"), ars("-10.00"), ars("-20.00"), ars("-30.00"), ars("5.00"));
+        assertThat(december.closing()).isEqualTo(ars("45.00"));
+        assertThat(december.closesAt()).isEqualTo(Instant.parse("2027-01-01T03:00:00Z"));
+        assertThat(january.opening()).isEqualTo(ars("45.00"));
+        assertThat(january.lines()).hasSize(1);
+        assertThat(january.closing()).isEqualTo(ars("46.00"));
+        assertThat(january.closesAt()).isEqualTo(clock.instant());
+    }
+
+    @Test
+    void a_month_before_the_wallet_existed_is_empty_and_a_future_one_is_refused() {
+        var november = readWallet.statement(as(ana), ana.id(), YearMonth.of(2026, 11));
+
+        assertThat(november.lines()).isEmpty();
+        assertThat(november.closing()).isEqualTo(ars("0.00"));
+        assertThatThrownBy(() -> readWallet.statement(as(ana), ana.id(), YearMonth.of(2027, 1)))
+                .isInstanceOf(InvalidPeriodException.class);
+    }
+
+    @Test
+    void only_the_owner_gets_a_statement() {
+        assertThatThrownBy(() -> readWallet.statement(as(bruno), ana.id(), YearMonth.of(2026, 12)))
                 .isInstanceOf(NotFoundException.class);
     }
 }
