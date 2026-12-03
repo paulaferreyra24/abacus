@@ -24,14 +24,14 @@ As a user, I want to sign in with email and password, so that only I can move my
 
 ## Epic 2 — Moving money
 
-### US-03 Top up — `todo`
+### US-03 Top up — `doing`
 As an account holder, I want to add money to my wallet, so that I can send it later.
 
 - AC1: A top-up moves money from the external funding account to mine in one transaction.
 - AC2: The amount is greater than 0 and at most 1,000,000.00 per top-up.
 - AC3: The top-up appears in my history with its own description.
 
-### US-04 Send money — `todo`
+### US-04 Send money — `doing`
 As an account holder, I want to send money to another person by alias, so that I can pay them.
 
 - AC1: I give an alias, an amount and an optional description (up to 140 characters).
