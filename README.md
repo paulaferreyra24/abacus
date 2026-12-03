@@ -4,7 +4,7 @@ A digital wallet built on a double-entry ledger. Users top up money, send it to 
 people by alias and see every movement — and the system guarantees that money is never
 created or lost along the way.
 
-> **Status:** M3 done — sign-up and sign-in with tokens, wallets owned by their users, aliases, and the ledger on PostgreSQL behind a REST API. Next: refunds, reconciliation and statements (M4). See the [roadmap](docs/roadmap.md).
+> **Status:** M4 done — sign-up and sign-in, transfers by alias, refunds, monthly CSV statements and reconciliation, on a double-entry ledger in PostgreSQL behind a REST API. Next: the web app (M5). See the [roadmap](docs/roadmap.md).
 
 ## What it guarantees
 
@@ -24,7 +24,12 @@ created or lost along the way.
   all 200 through and the books stop matching — that is how we know the test works.
 - **History is never edited.** PostgreSQL triggers reject any UPDATE, DELETE or TRUNCATE on
   the ledger, and a deferred trigger rejects any transaction whose entries do not sum to zero.
-  Corrections will be refunds (M4).
+  Mistakes are corrected with refunds: new transactions linked to the transfer they undo,
+  never more than it moved, even when 30 refunds race ([ADR-0007](docs/adr/0007-refunds.md)).
+- **The books are checked.** Reconciliation confirms that every currency sums to zero and every
+  stored balance matches its entries, on demand for operators and every night; monthly
+  statements are built from the ledger and always add up
+  ([ADR-0008](docs/adr/0008-statements-and-reconciliation.md)).
 - **Only the owner moves the money.** Every money endpoint needs a signed token; another
   user's wallet answers 404, as if it did not exist. Passwords are Argon2id hashes, sign-in
   does not reveal which emails exist, and 5 failures in 15 minutes lock the email
@@ -61,6 +66,7 @@ curl -X POST localhost:8080/api/wallets/$WALLET/transfers -H "Authorization: Bea
   -H 'Content-Type: application/json' -H 'Idempotency-Key: 2' \
   -d '{"to":"<other alias>","amount":"250.50","description":"Pizza"}'
 curl localhost:8080/api/wallets/$WALLET/movements -H "Authorization: Bearer $TOKEN"
+curl localhost:8080/api/wallets/$WALLET/statements/2026-12 -H "Authorization: Bearer $TOKEN"   # CSV
 ```
 
 To run against a persistent database instead:
@@ -72,6 +78,8 @@ cd backend && ./mvnw spring-boot:run
 
 Outside development, set `ABACUS_JWT_SECRET` to a random value of at least 32 bytes; the
 built-in default is for local runs only and the app logs a warning while it is in use.
+`ABACUS_OPERATORS` lists the emails (comma separated) that may run
+`GET /api/operator/reconciliation`.
 
 ## Docs
 
