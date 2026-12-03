@@ -7,12 +7,15 @@ Amounts are in ARS. Money is stored in cents (ADR-0002).
 
 ## Epic 1 — Accounts
 
-### US-01 Open a wallet — `todo`
+### US-01 Open a wallet — `doing`
 As a new user, I want a wallet as soon as I sign up, so that I can receive money right away.
 
 - AC1: Signing up creates one ARS account with balance 0.00.
 - AC2: The account gets a unique alias of three lowercase words joined by dots (`river.lamp.seven`).
 - AC3: I can change my alias once it is free; aliases are 6–30 characters, letters, digits and dots.
+
+  _M2 opens wallets with a random alias through the API; tying them to a sign-up (AC1) and
+  changing the alias (AC3) come with accounts in M3._
 
 ### US-02 Sign up and sign in — `todo`
 As a user, I want to sign in with email and password, so that only I can move my money.
@@ -24,14 +27,14 @@ As a user, I want to sign in with email and password, so that only I can move my
 
 ## Epic 2 — Moving money
 
-### US-03 Top up — `doing`
+### US-03 Top up — `done`
 As an account holder, I want to add money to my wallet, so that I can send it later.
 
 - AC1: A top-up moves money from the external funding account to mine in one transaction.
 - AC2: The amount is greater than 0 and at most 1,000,000.00 per top-up.
 - AC3: The top-up appears in my history with its own description.
 
-### US-04 Send money — `doing`
+### US-04 Send money — `done`
 As an account holder, I want to send money to another person by alias, so that I can pay them.
 
 - AC1: I give an alias, an amount and an optional description (up to 140 characters).
@@ -39,7 +42,7 @@ As an account holder, I want to send money to another person by alias, so that I
 - AC3: Sending to my own account, to an unknown alias or an amount of 0 is rejected.
 - AC4: The transfer is one ledger transaction: my account is debited and the recipient's credited, or neither.
 
-### US-05 Exactly-once transfers — `todo`
+### US-05 Exactly-once transfers — `done`
 As an account holder, I want a retried transfer to move money only once, so that a bad connection never charges me twice.
 
 - AC1: Every transfer request carries an `Idempotency-Key` header; requests without it are rejected.
@@ -47,16 +50,21 @@ As an account holder, I want a retried transfer to move money only once, so that
 - AC3: Reusing a key with a different amount, recipient or description is rejected with 422.
 - AC4: Two simultaneous requests with the same key produce exactly one transfer.
 
-### US-06 Safe under concurrency — `todo`
+  _Verified with 20 simultaneous requests sharing one key (`ConcurrencyIT`) and by hand with curl._
+
+### US-06 Safe under concurrency — `done`
 As an account holder, I want my balance to stay correct when several payments happen at once.
 
 - AC1: Concurrent transfers from one account never leave it below zero.
 - AC2: Every concurrent transfer either completes fully or not at all.
 - AC3: Transfers between two accounts in opposite directions at the same time never deadlock the system.
 
+  _Verified by `ConcurrencyIT`: 200 simultaneous 1.00 transfers from a 50.00 wallet produce exactly
+  50 transfers; 200 opposite transfers finish with no deadlock. Removing the row lock makes both fail._
+
 ## Epic 3 — History
 
-### US-07 Balance and history — `todo`
+### US-07 Balance and history — `done`
 As an account holder, I want to see my balance and movements, so that I know where my money went.
 
 - AC1: The balance is shown with two decimals.

@@ -12,7 +12,8 @@ public abstract sealed class DomainException extends RuntimeException
                 InsufficientFundsException,
                 SameAccountException,
                 LimitExceededException,
-                InvalidDescriptionException {
+                InvalidDescriptionException,
+                InvalidAliasException {
 
     protected DomainException(String message) {
         super(message);

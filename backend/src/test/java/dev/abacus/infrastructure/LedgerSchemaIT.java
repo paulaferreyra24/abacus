@@ -1,0 +1,153 @@
+package dev.abacus.infrastructure;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import dev.abacus.IntegrationTest;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * The database's own line of defence (ADR-0003): these tests bypass the domain on purpose and
+ * write bad data straight into the tables. Every attempt must fail.
+ */
+@IntegrationTest
+class LedgerSchemaIT {
+
+    private static final OffsetDateTime NOW = OffsetDateTime.of(2026, 12, 2, 15, 0, 0, 0, ZoneOffset.UTC);
+
+    @Autowired
+    JdbcClient jdbc;
+
+    @Autowired
+    TransactionTemplate tx;
+
+    private UUID ana;
+    private UUID bruno;
+
+    @BeforeEach
+    void two_accounts() {
+        ana = account("USER", "ARS", 1000);
+        bruno = account("USER", "ARS", 0);
+    }
+
+    private UUID account(String type, String currency, long balance) {
+        var id = UUID.randomUUID();
+        var alias = type.equals("USER") ? "t" + id.toString().replace("-", "").substring(0, 20) : null;
+        jdbc.sql("INSERT INTO accounts (id, type, currency, balance, alias, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+                .params(id, type, currency, balance, alias, NOW)
+                .update();
+        return id;
+    }
+
+    private UUID transaction() {
+        var id = UUID.randomUUID();
+        jdbc.sql(
+                        "INSERT INTO ledger_transactions (id, kind, currency, description, posted_at) VALUES (?, 'TRANSFER', 'ARS', '', ?)")
+                .params(id, NOW)
+                .update();
+        return id;
+    }
+
+    private void entry(UUID transaction, UUID account, long amount) {
+        jdbc.sql("INSERT INTO ledger_entries (transaction_id, account_id, amount, balance_after) VALUES (?, ?, ?, 0)")
+                .params(transaction, account, amount)
+                .update();
+    }
+
+    /** A valid two-entry transaction, committed. */
+    private UUID balancedTransaction() {
+        return tx.execute(status -> {
+            var id = transaction();
+            entry(id, ana, -100);
+            entry(id, bruno, 100);
+            return id;
+        });
+    }
+
+    @Test
+    void accepts_a_balanced_transaction() {
+        var id = balancedTransaction();
+
+        assertThat(jdbc.sql("SELECT sum(amount) FROM ledger_entries WHERE transaction_id = ?")
+                        .param(id)
+                        .query(Long.class)
+                        .single())
+                .isZero();
+    }
+
+    @Test
+    void rejects_a_transaction_whose_entries_do_not_sum_to_zero_at_commit() {
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
+                    var id = transaction();
+                    entry(id, ana, -100);
+                    entry(id, bruno, 99);
+                }))
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("unbalanced ledger transaction");
+    }
+
+    @Test
+    void rejects_a_transaction_with_a_single_entry() {
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> entry(transaction(), ana, -100)))
+                .hasMessageContaining("unbalanced ledger transaction");
+    }
+
+    @Test
+    void rejects_entries_on_an_account_in_another_currency() {
+        var dollars = account("USER", "USD", 0);
+
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
+                    var id = transaction();
+                    entry(id, ana, -100);
+                    entry(id, dollars, 100);
+                }))
+                .hasMessageContaining("in another currency");
+    }
+
+    @Test
+    void entries_can_never_be_updated_deleted_or_truncated() {
+        var id = balancedTransaction();
+
+        assertThatThrownBy(() -> jdbc.sql("UPDATE ledger_entries SET amount = -1 WHERE transaction_id = ?")
+                        .param(id)
+                        .update())
+                .hasMessageContaining("append-only");
+        assertThatThrownBy(() -> jdbc.sql("DELETE FROM ledger_entries WHERE transaction_id = ?")
+                        .param(id)
+                        .update())
+                .hasMessageContaining("append-only");
+        assertThatThrownBy(() -> jdbc.sql("DELETE FROM ledger_transactions WHERE id = ?")
+                        .param(id)
+                        .update())
+                .hasMessageContaining("append-only");
+        assertThatThrownBy(() -> jdbc.sql("TRUNCATE ledger_entries CASCADE").update())
+                .hasMessageContaining("append-only");
+    }
+
+    @Test
+    void a_user_balance_can_never_be_negative() {
+        assertThatThrownBy(() -> jdbc.sql("UPDATE accounts SET balance = -1 WHERE id = ?")
+                        .param(ana)
+                        .update())
+                .hasMessageContaining("user_balance_never_negative");
+    }
+
+    @Test
+    void a_system_account_may_be_negative_but_has_no_alias() {
+        var system = account("SYSTEM", "ARS", -500);
+
+        assertThat(system).isNotNull();
+        assertThatThrownBy(() -> jdbc.sql("UPDATE accounts SET alias = 'some.alias' WHERE id = ?")
+                        .param(system)
+                        .update())
+                .hasMessageContaining("only_users_have_aliases");
+    }
+}
