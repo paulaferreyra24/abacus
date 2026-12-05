@@ -35,6 +35,19 @@ import { SessionStore } from '../../core/session';
         <button type="submit" [disabled]="busy()">{{ busy() ? 'Signing in…' : 'Sign in' }}</button>
         <p class="muted small">New here? <a routerLink="/sign-up">Create your wallet</a></p>
       </form>
+      <section class="card demo-offer" aria-label="Demo">
+        <h2>Just looking?</h2>
+        <p class="muted small">
+          Try a wallet of your own with some history already in it. Nothing to sign up for, and the
+          money is not real.
+        </p>
+        @if (demoError()) {
+          <p class="error" role="alert">{{ demoError() }}</p>
+        }
+        <button type="button" class="secondary" (click)="tryDemo()" [disabled]="busy()">
+          {{ busy() ? 'One moment…' : 'Try the demo' }}
+        </button>
+      </section>
     </main>
   `,
 })
@@ -52,6 +65,7 @@ export class SignIn {
   });
   readonly busy = signal(false);
   readonly error = signal('');
+  readonly demoError = signal('');
 
   submit(): void {
     if (this.form.invalid || this.busy()) {
@@ -68,6 +82,29 @@ export class SignIn {
       },
       error: (error: unknown) => {
         this.error.set(problemMessage(toProblem(error)));
+        this.busy.set(false);
+      },
+    });
+  }
+
+  tryDemo(): void {
+    if (this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    this.demoError.set('');
+    this.api.demo().subscribe({
+      next: (response) => {
+        this.session.start(response);
+        void this.router.navigate(['/']);
+      },
+      error: (error: unknown) => {
+        const problem = toProblem(error);
+        this.demoError.set(
+          problem.status === 404
+            ? 'The demo is not available on this server.'
+            : problemMessage(problem),
+        );
         this.busy.set(false);
       },
     });

@@ -73,6 +73,11 @@ export class Api {
     return this.http.post<SessionResponse>('/api/auth/sign-in', { email, password });
   }
 
+  /** US-12: a demo wallet of one's own, without an account. */
+  demo(): Observable<SessionResponse> {
+    return this.http.post<SessionResponse>('/api/demo', {});
+  }
+
   me(): Observable<Profile> {
     return this.http.get<Profile>('/api/me');
   }

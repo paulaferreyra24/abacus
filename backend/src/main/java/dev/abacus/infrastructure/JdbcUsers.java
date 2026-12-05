@@ -54,6 +54,14 @@ class JdbcUsers implements Users {
     }
 
     @Override
+    public long countCreatedSince(String emailDomain, Instant since) {
+        return jdbc.sql("SELECT count(*) FROM users WHERE email LIKE ? AND created_at >= ?")
+                .params("%@" + emailDomain, since.atOffset(ZoneOffset.UTC))
+                .query(Long.class)
+                .single();
+    }
+
+    @Override
     public Optional<UserRecord> findByEmail(Email email) {
         return jdbc.sql("SELECT " + COLUMNS + " FROM users WHERE email = ?")
                 .param(email.value())

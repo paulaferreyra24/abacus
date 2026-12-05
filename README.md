@@ -94,6 +94,8 @@ Outside development, set `ABACUS_JWT_SECRET` to a random value of at least 32 by
 built-in default is for local runs only and the app logs a warning while it is in use.
 `ABACUS_OPERATORS` lists the emails (comma separated) that may run
 `GET /api/operator/reconciliation`.
+`ABACUS_DEMO=true` turns on the demo (US-12): a "Try the demo" button that opens a wallet of
+one's own with some history, at most `ABACUS_DEMO_PER_HOUR` (default 60) per hour.
 
 ## Container images
 

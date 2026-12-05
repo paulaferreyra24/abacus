@@ -24,7 +24,7 @@ class SecurityConfiguration {
         return http.csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth.requestMatchers(
-                                HttpMethod.POST, "/api/auth/sign-up", "/api/auth/sign-in")
+                                HttpMethod.POST, "/api/auth/sign-up", "/api/auth/sign-in", "/api/demo")
                         .permitAll()
                         .requestMatchers("/actuator/health", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**")
                         .permitAll()

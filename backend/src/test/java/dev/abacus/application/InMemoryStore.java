@@ -36,6 +36,7 @@ class InMemoryStore
     final Map<String, StoredKey> keys = new HashMap<>();
     final List<List<AccountId>> lockCalls = new ArrayList<>();
     final Map<UserId, UserRecord> users = new LinkedHashMap<>();
+    private final Map<UserId, Instant> usersCreatedAt = new HashMap<>();
     final List<Attempt> attempts = new ArrayList<>();
 
     record Attempt(Email email, boolean succeeded, Instant at) {}
@@ -235,6 +236,15 @@ class InMemoryStore
             throw new EmailTakenException();
         }
         users.put(user.id(), user);
+        usersCreatedAt.put(user.id(), createdAt);
+    }
+
+    @Override
+    public long countCreatedSince(String emailDomain, Instant since) {
+        return users.values().stream()
+                .filter(u -> u.email().value().endsWith("@" + emailDomain))
+                .filter(u -> !usersCreatedAt.get(u.id()).isBefore(since))
+                .count();
     }
 
     @Override

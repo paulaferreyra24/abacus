@@ -55,6 +55,12 @@ class AuthApiIT {
     class SigningUpAndIn {
 
         @Test
+        void the_demo_does_not_exist_unless_turned_on() {
+            assertThat(api.post("/api/demo", Map.of(), Optional.empty()).status())
+                    .isEqualTo(404);
+        }
+
+        @Test
         void sign_up_creates_an_empty_wallet_and_returns_a_working_token() {
             var email = "paula." + UUID.randomUUID() + "@example.com";
 
