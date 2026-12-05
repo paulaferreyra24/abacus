@@ -129,3 +129,20 @@ As an account holder, I want a web app, so that I can use my wallet without call
   server had taken it — after a page refresh the app offered the same transfer, the retry came
   back as a replay and the balance moved once. A tampered token signs the user out with a
   "session ended" notice. Giving every click a new key makes the retry and refresh tests fail._
+
+## Epic 6 — Release
+
+### US-12 Try it without an account — `doing`
+As a visitor, I want to try Abacus without signing up, so that I can see how it works in a
+minute.
+
+- AC1: One click on the sign-in page opens a wallet of my own with money and a few movements:
+  a top-up, transfers received and sent, and one I can refund.
+- AC2: Every visitor gets their own wallet; nothing one visitor does shows up for another.
+- AC3: The history is made with ordinary top-ups and transfers, so the books stay balanced and
+  every other rule (refunds, limits, statements) applies to it.
+- AC4: The app says the wallet is a demo and the money is not real.
+- AC5: At most a set number of demo wallets are opened per hour (`ABACUS_DEMO_PER_HOUR`,
+  default 60); past it the visitor is asked to try later. The demo exists only where
+  `ABACUS_DEMO=true`.
+
