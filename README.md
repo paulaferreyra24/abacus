@@ -95,6 +95,13 @@ built-in default is for local runs only and the app logs a warning while it is i
 `ABACUS_OPERATORS` lists the emails (comma separated) that may run
 `GET /api/operator/reconciliation`.
 
+## Container images
+
+`backend/Dockerfile` packages the API (:8080; Flyway migrates at start) and needs the
+`ABACUS_DB_*` variables and `ABACUS_JWT_SECRET`. `frontend/Dockerfile` serves the web app on
+:80 with Caddy and forwards `/api` and the API docs to `ABACUS_API` (default
+`abacus-api:8080`). The production setup lives in the separate `deploy` repository.
+
 ## Docs
 
 - [Vision](docs/vision.md) — problem, goals, scope and non-goals
