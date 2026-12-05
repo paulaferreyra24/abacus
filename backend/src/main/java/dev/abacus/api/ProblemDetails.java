@@ -1,6 +1,7 @@
 package dev.abacus.api;
 
 import dev.abacus.application.AliasTakenException;
+import dev.abacus.application.DemoBusyException;
 import dev.abacus.application.EmailTakenException;
 import dev.abacus.application.ForbiddenException;
 import dev.abacus.application.IdempotencyKeyReusedException;
@@ -77,7 +78,7 @@ class ProblemDetails extends ResponseEntityExceptionHandler {
             case IdempotencyKeyReusedException _ -> HttpStatus.UNPROCESSABLE_CONTENT;
             case EmailTakenException _, AliasTakenException _ -> HttpStatus.CONFLICT;
             case InvalidCredentialsException _ -> HttpStatus.UNAUTHORIZED;
-            case SignInLockedException _ -> HttpStatus.TOO_MANY_REQUESTS;
+            case SignInLockedException _, DemoBusyException _ -> HttpStatus.TOO_MANY_REQUESTS;
             case ForbiddenException _ -> HttpStatus.FORBIDDEN;
         };
         var response = ResponseEntity.status(status);
