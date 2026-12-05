@@ -132,7 +132,7 @@ As an account holder, I want a web app, so that I can use my wallet without call
 
 ## Epic 6 — Release
 
-### US-12 Try it without an account — `doing`
+### US-12 Try it without an account — `done`
 As a visitor, I want to try Abacus without signing up, so that I can see how it works in a
 minute.
 
@@ -145,4 +145,10 @@ minute.
 - AC5: At most a set number of demo wallets are opened per hour (`ABACUS_DEMO_PER_HOUR`,
   default 60); past it the visitor is asked to try later. The demo exists only where
   `ABACUS_DEMO=true`.
+
+  _Verified by `TryDemoTest` (balance, history, contacts made once, books balanced, hourly cap)
+  and `DemoApiIT` (a demo wallet refunds and sends like any other; one visitor cannot see
+  another's wallet), and in a browser on the production images behind Caddy: "Try the demo"
+  opened a wallet with 5,985.60, five movements, two refundable transfers and the demo note;
+  a second visitor got a different wallet. Off by default, where `POST /api/demo` is a 404._
 
