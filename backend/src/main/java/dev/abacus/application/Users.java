@@ -20,4 +20,7 @@ public interface Users {
 
     /** The owner of the wallet with this alias, for the confirmation step before sending. */
     Optional<Recipient> findRecipient(Alias alias);
+
+    /** How many users whose email ends in {@code @emailDomain} were created at or after {@code since}. */
+    long countCreatedSince(String emailDomain, Instant since);
 }
