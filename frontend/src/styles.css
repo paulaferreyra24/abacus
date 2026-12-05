@@ -111,6 +111,14 @@ a {
   text-align: left;
 }
 
+.auth .demo-offer {
+  margin-top: 1rem;
+}
+
+.notice.demo {
+  margin-bottom: 1rem;
+}
+
 .card {
   background: var(--paper);
   border-radius: var(--radius);

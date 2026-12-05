@@ -20,12 +20,18 @@ import { SessionStore } from '../core/session';
       <button type="button" class="link" (click)="signOut()">Sign out</button>
     </header>
     <main class="page">
+      @if (session.demo()) {
+        <p class="notice demo" role="note">
+          You are trying a demo wallet: the money is not real, and the wallet lasts until you sign
+          out or close this tab.
+        </p>
+      }
       <router-outlet />
     </main>
   `,
 })
 export class Shell {
-  private readonly session = inject(SessionStore);
+  readonly session = inject(SessionStore);
   private readonly router = inject(Router);
 
   signOut(): void {

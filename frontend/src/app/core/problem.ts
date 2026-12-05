@@ -18,6 +18,7 @@ const MESSAGES: Readonly<Record<string, string>> = {
   'same-account': "That alias is yours. You can't send money to yourself.",
   'not-found': 'Nothing found with that alias or id.',
   'not-refundable': 'Only transfers you received can be refunded.',
+  'demo-busy': 'Many people tried the demo in the last hour. Try again later, or create a wallet.',
   'refund-window-closed':
     'Transfers can be refunded for 30 days. Send the money back as a new transfer.',
 };

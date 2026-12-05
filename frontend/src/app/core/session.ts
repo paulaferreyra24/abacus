@@ -11,6 +11,9 @@ export interface SessionData {
 
 const KEY = 'abacus.session';
 
+/** Matches TryDemo.EMAIL_DOMAIN in the API. */
+const DEMO_EMAIL_DOMAIN = '@demo.abacus.invalid';
+
 /** Every key this app writes, so signing out can forget all of them. */
 export const STORAGE_PREFIX = 'abacus.';
 
@@ -24,6 +27,8 @@ export class SessionStore {
 
   readonly current = this.data.asReadonly();
   readonly signedIn = computed(() => this.data() !== null);
+  /** A demo wallet (US-12): its owner is a made-up visitor whose email ends in this domain. */
+  readonly demo = computed(() => this.data()?.user.email.endsWith(DEMO_EMAIL_DOMAIN) ?? false);
 
   start(response: SessionResponse): void {
     const data: SessionData = {
