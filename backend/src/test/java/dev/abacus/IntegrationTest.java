@@ -12,7 +12,10 @@ import org.springframework.context.annotation.Import;
  * The whole application on a random port against one PostgreSQL container. Every integration
  * test uses this same setup, so Spring starts the context (and the container) only once.
  *
- * <p>The ledger cannot be truncated (R6), so tests never clean up: each one opens fresh wallets.
+ * <p>The ledger cannot be truncated (R6), so tests never clean up: each one opens fresh wallets,
+ * and after any of them the books must still balance. The one exception is
+ * {@link dev.abacus.infrastructure.LedgerSchemaIT}, which writes invalid rows on purpose and so has a
+ * database of its own.
  * The nightly reconciliation is off, so it cannot run in the middle of a test.
  */
 @Target(ElementType.TYPE)
