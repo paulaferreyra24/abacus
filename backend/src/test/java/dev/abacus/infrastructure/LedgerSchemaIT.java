@@ -3,31 +3,52 @@ package dev.abacus.infrastructure;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import dev.abacus.IntegrationTest;
+import dev.abacus.TestcontainersConfiguration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
 
 /**
  * The database's own line of defence (ADR-0003, ADR-0007): these tests bypass the domain on purpose and
  * write bad data straight into the tables. Every attempt must fail.
+ *
+ * <p>They run on a database of their own, migrated by Flyway, not on the one the other integration
+ * tests share: what they commit (balances without entries, a second funding account) breaks the
+ * ledger's invariants on purpose, and the ledger cannot be cleaned up afterwards.
  */
-@IntegrationTest
+@Testcontainers
 class LedgerSchemaIT {
 
     private static final OffsetDateTime NOW = OffsetDateTime.of(2026, 12, 2, 15, 0, 0, 0, ZoneOffset.UTC);
 
-    @Autowired
-    JdbcClient jdbc;
+    @Container
+    static final PostgreSQLContainer POSTGRES =
+            new PostgreSQLContainer(DockerImageName.parse(TestcontainersConfiguration.POSTGRES_IMAGE));
 
-    @Autowired
-    TransactionTemplate tx;
+    private static JdbcClient jdbc;
+    private static TransactionTemplate tx;
+
+    @BeforeAll
+    static void migrate() {
+        var dataSource =
+                new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+        Flyway.configure().dataSource(dataSource).load().migrate();
+        jdbc = JdbcClient.create(dataSource);
+        tx = new TransactionTemplate(new JdbcTransactionManager(dataSource));
+    }
 
     private UUID ana;
     private UUID bruno;
