@@ -1,0 +1,9 @@
+# For images built from the repository root (render/Dockerfile).
+.git
+**/node_modules
+**/target
+**/dist
+**/.angular
+**/.env
+**/*.local.properties
+docs

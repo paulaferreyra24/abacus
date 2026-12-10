@@ -104,6 +104,12 @@ one's own with some history, at most `ABACUS_DEMO_PER_HOUR` (default 60) per hou
 :80 with Caddy and forwards `/api` and the API docs to `ABACUS_API` (default
 `abacus-api:8080`). The production setup lives in the separate `deploy` repository.
 
+`render/Dockerfile` (built from the repository root) puts both in a single container, for hosts
+that run one container per service (Render's free plan: 512 MB, a tenth of a CPU). Caddy
+listens on `PORT` and holds API requests while the JVM starts, about a minute on that CPU
+share. It takes `DATABASE_URL` as a `postgresql://` address and derives the `ABACUS_DB_*`
+variables from it; set `ABACUS_JWT_SECRET` and, for visitors, `ABACUS_DEMO=true`.
+
 ## Docs
 
 - [Vision](docs/vision.md) — problem, goals, scope and non-goals
